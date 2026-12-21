@@ -3,8 +3,8 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import type {
-  ShopRequestWithListing,
-  ShopRequestMessageWithSender,
+  MarketplaceRequestWithListing,
+  MarketplaceRequestMessageWithSender,
 } from "@shared/schema";
 import {
   Dialog,
@@ -101,21 +101,21 @@ export function requestStatusBadge(status: string): { label: string; className: 
   }
 }
 
-interface ShopOfferModalProps {
-  request: ShopRequestWithListing | null;
+interface MarketplaceOfferModalProps {
+  request: MarketplaceRequestWithListing | null;
   currentUserId: number | null;
   isAdmin: boolean;
   onClose: () => void;
   onRefresh: () => void;
 }
 
-export function ShopOfferModal({
+export function MarketplaceOfferModal({
   request,
   currentUserId,
   isAdmin,
   onClose,
   onRefresh,
-}: ShopOfferModalProps) {
+}: MarketplaceOfferModalProps) {
   const { toast } = useToast();
   const [showCounterForm, setShowCounterForm] = useState(false);
   const [counterDollars, setCounterDollars] = useState("");
@@ -126,9 +126,9 @@ export function ShopOfferModal({
   const requestId = request?.id ?? null;
 
   const { data: messages = [], isLoading: loadingMessages } = useQuery<
-    ShopRequestMessageWithSender[]
+    MarketplaceRequestMessageWithSender[]
   >({
-    queryKey: [`/api/shop/requests/${requestId}/messages`],
+    queryKey: [`/api/marketplace/requests/${requestId}/messages`],
     enabled: !!requestId,
     refetchInterval: 8000,
   });
@@ -150,12 +150,12 @@ export function ShopOfferModal({
       counterAmountCents?: number;
       note?: string;
     }) => {
-      const res = await apiRequest("POST", `/api/shop/requests/${request!.id}/action`, payload);
+      const res = await apiRequest("POST", `/api/marketplace/requests/${request!.id}/action`, payload);
       return res.json();
     },
     onSuccess: (_data, vars) => {
       onRefresh();
-      queryClient.invalidateQueries({ queryKey: [`/api/shop/requests/${request!.id}/messages`] });
+      queryClient.invalidateQueries({ queryKey: [`/api/marketplace/requests/${request!.id}/messages`] });
       setShowCounterForm(false);
       setCounterNote("");
       const titles: Record<string, string> = {
@@ -179,12 +179,12 @@ export function ShopOfferModal({
 
   const sendMessageMutation = useMutation({
     mutationFn: async (body: string) => {
-      const res = await apiRequest("POST", `/api/shop/requests/${request!.id}/messages`, { body });
+      const res = await apiRequest("POST", `/api/marketplace/requests/${request!.id}/messages`, { body });
       return res.json();
     },
     onSuccess: () => {
       setChatBody("");
-      queryClient.invalidateQueries({ queryKey: [`/api/shop/requests/${request!.id}/messages`] });
+      queryClient.invalidateQueries({ queryKey: [`/api/marketplace/requests/${request!.id}/messages`] });
       onRefresh();
     },
     onError: (err: Error) => {

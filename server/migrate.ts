@@ -80,7 +80,7 @@ async function runMigrations() {
           RAISE NOTICE 'Added is_team_event column';
         END IF;
 
-        -- Relax shop listing price/condition so they can be omitted
+        -- Relax marketplace listing price/condition so they can be omitted
         IF EXISTS (
           SELECT FROM information_schema.columns
           WHERE table_name = 'shop_listings' AND column_name = 'price_cents' AND is_nullable = 'NO'

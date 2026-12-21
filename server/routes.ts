@@ -14,9 +14,9 @@ import {
   registerUserSchema, insertThreadSchema, insertCommentSchema,
   insertAnnouncementSchema, insertOfficerSchema, insertSponsorSchema,
   insertHistoryEventSchema, insertLeagueSchema, updateProfileSchema,
-  insertMembershipApplicationSchema, insertShopListingSchema,
-  updateShopListingSchema, insertShopRequestSchema, shopRequestActionSchema,
-  insertShopRequestMessageSchema
+  insertMembershipApplicationSchema, insertMarketplaceListingSchema,
+  updateMarketplaceListingSchema, insertMarketplaceRequestSchema, marketplaceRequestActionSchema,
+  insertMarketplaceRequestMessageSchema
 } from "@shared/schema";
 import { sendMembershipConfirmation, sendPasswordResetEmail, sendPasswordSetupEmail, isEmailConfigured, sendLeagueEventReminder, sendWeeklyDigest, sendNewAnnouncementNotification, sendNewForumThreadNotification } from "./email";
 import cron from "node-cron";
@@ -145,6 +145,18 @@ export async function registerRoutes(
   app: Express
 ): Promise<Server> {
   app.use("/uploads", (await import("express")).default.static(uploadsDir));
+
+  // Keep legacy /api/shop/* clients working after the Marketplace rename.
+  app.use((req, _res, next) => {
+    if (
+      req.url === "/api/shop" ||
+      req.url.startsWith("/api/shop/") ||
+      req.url.startsWith("/api/shop?")
+    ) {
+      req.url = "/api/marketplace" + req.url.slice("/api/shop".length);
+    }
+    next();
+  });
 
   app.set("trust proxy", 1);
 
@@ -1678,10 +1690,10 @@ export async function registerRoutes(
     }
   });
 
-  // === Community Shop / Marketplace Routes ===
-  app.get("/api/shop/listings", async (req, res, next) => {
+  // === Community Marketplace Routes ===
+  app.get("/api/marketplace/listings", async (req, res, next) => {
     try {
-      let listings = await storage.getShopListings();
+      let listings = await storage.getMarketplaceListings();
       const { category, condition, status, search, sort } = req.query;
 
       if (typeof category === "string" && category && category !== "all") {
@@ -1719,13 +1731,13 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/shop/listings/:id", async (req, res, next) => {
+  app.get("/api/marketplace/listings/:id", async (req, res, next) => {
     try {
       const id = Number(req.params.id);
       if (!Number.isInteger(id) || id <= 0) {
         return res.status(400).json({ message: "Invalid listing ID" });
       }
-      const listing = await storage.getShopListing(id);
+      const listing = await storage.getMarketplaceListing(id);
       if (!listing) return res.status(404).json({ message: "Listing not found" });
       res.json(listing);
     } catch (err) {
@@ -1733,7 +1745,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/shop/upload", requireAuth, upload.single("image"), async (req, res, next) => {
+  app.post("/api/marketplace/upload", requireAuth, upload.single("image"), async (req, res, next) => {
     try {
       if (!req.file) {
         return res.status(400).json({ message: "No image file uploaded" });
@@ -1748,16 +1760,16 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/shop/listings", requireAuth, async (req, res, next) => {
+  app.post("/api/marketplace/listings", requireAuth, async (req, res, next) => {
     try {
       const user = req.user as any;
-      const parsed = insertShopListingSchema.safeParse(req.body);
+      const parsed = insertMarketplaceListingSchema.safeParse(req.body);
       if (!parsed.success) {
         return res.status(400).json({ message: parsed.error.errors[0]?.message || "Invalid listing data" });
       }
       const data = parsed.data;
       const priceCents = data.priceCents ?? null;
-      const created = await storage.createShopListing({
+      const created = await storage.createMarketplaceListing({
         sellerId: user.id,
         title: data.title,
         description: data.description,
@@ -1783,21 +1795,21 @@ export async function registerRoutes(
         acceptsZelle: data.acceptsZelle,
         zelleInfo: data.acceptsZelle ? (data.zelleInfo || null) : null,
       });
-      const enriched = await storage.getShopListing(created.id);
+      const enriched = await storage.getMarketplaceListing(created.id);
       res.status(201).json(enriched);
     } catch (err) {
       next(err);
     }
   });
 
-  app.patch("/api/shop/listings/:id", requireAuth, async (req, res, next) => {
+  app.patch("/api/marketplace/listings/:id", requireAuth, async (req, res, next) => {
     try {
       const user = req.user as any;
       const id = Number(req.params.id);
       if (!Number.isInteger(id) || id <= 0) {
         return res.status(400).json({ message: "Invalid listing ID" });
       }
-      const existing = await storage.getShopListing(id);
+      const existing = await storage.getMarketplaceListing(id);
       if (!existing) return res.status(404).json({ message: "Listing not found" });
 
       const isAdminUser = user.role === "admin" || user.role === "superadmin";
@@ -1805,7 +1817,7 @@ export async function registerRoutes(
         return res.status(403).json({ message: "You do not have permission to edit this listing" });
       }
 
-      const parsed = updateShopListingSchema.safeParse(req.body);
+      const parsed = updateMarketplaceListingSchema.safeParse(req.body);
       if (!parsed.success) {
         return res.status(400).json({ message: parsed.error.errors[0]?.message || "Invalid update data" });
       }
@@ -1851,7 +1863,7 @@ export async function registerRoutes(
       const nextAcceptsOffers =
         nextPriceCents == null ? true : (data.acceptsOffers !== undefined ? data.acceptsOffers : existing.acceptsOffers);
 
-      await storage.updateShopListing(id, {
+      await storage.updateMarketplaceListing(id, {
         ...(data.title !== undefined && { title: data.title }),
         ...(data.description !== undefined && { description: data.description }),
         ...(data.priceCents !== undefined && { priceCents: data.priceCents }),
@@ -1878,21 +1890,21 @@ export async function registerRoutes(
         zelleInfo: nextZelle ? (nextZelleInfo || null) : null,
       });
 
-      const updated = await storage.getShopListing(id);
+      const updated = await storage.getMarketplaceListing(id);
       res.json(updated);
     } catch (err) {
       next(err);
     }
   });
 
-  app.delete("/api/shop/listings/:id", requireAuth, async (req, res, next) => {
+  app.delete("/api/marketplace/listings/:id", requireAuth, async (req, res, next) => {
     try {
       const user = req.user as any;
       const id = Number(req.params.id);
       if (!Number.isInteger(id) || id <= 0) {
         return res.status(400).json({ message: "Invalid listing ID" });
       }
-      const existing = await storage.getShopListing(id);
+      const existing = await storage.getMarketplaceListing(id);
       if (!existing) return res.status(404).json({ message: "Listing not found" });
 
       const isAdminUser = user.role === "admin" || user.role === "superadmin";
@@ -1900,30 +1912,30 @@ export async function registerRoutes(
         return res.status(403).json({ message: "You do not have permission to delete this listing" });
       }
 
-      await storage.deleteShopListing(id);
+      await storage.deleteMarketplaceListing(id);
       res.json({ message: "Listing deleted" });
     } catch (err) {
       next(err);
     }
   });
 
-  app.get("/api/shop/my-listings", requireAuth, async (req, res, next) => {
+  app.get("/api/marketplace/my-listings", requireAuth, async (req, res, next) => {
     try {
       const user = req.user as any;
-      const listings = await storage.getShopListingsBySeller(user.id);
+      const listings = await storage.getMarketplaceListingsBySeller(user.id);
       res.json(listings);
     } catch (err) {
       next(err);
     }
   });
 
-  app.post("/api/shop/listings/:id/requests", requireAuth, async (req, res, next) => {
+  app.post("/api/marketplace/listings/:id/requests", requireAuth, async (req, res, next) => {
     try {
       const listingId = Number(req.params.id);
       if (!Number.isInteger(listingId) || listingId <= 0) {
         return res.status(400).json({ message: "Invalid listing ID" });
       }
-      const listing = await storage.getShopListing(listingId);
+      const listing = await storage.getMarketplaceListing(listingId);
       if (!listing) return res.status(404).json({ message: "Listing not found" });
       if (listing.status === "sold") {
         return res.status(400).json({ message: "This item has already been sold" });
@@ -1934,7 +1946,7 @@ export async function registerRoutes(
         return res.status(400).json({ message: "You cannot submit an offer or order on your own listing" });
       }
 
-      const parsed = insertShopRequestSchema.safeParse(req.body);
+      const parsed = insertMarketplaceRequestSchema.safeParse(req.body);
       if (!parsed.success) {
         return res.status(400).json({ message: parsed.error.errors[0]?.message || "Invalid request data" });
       }
@@ -1972,7 +1984,7 @@ export async function registerRoutes(
       const shippingCostCents =
         data.fulfillmentMethod === "shipping" ? (listing.shippingCostCents ?? 0) : 0;
 
-      const created = await storage.createShopRequest({
+      const created = await storage.createMarketplaceRequest({
         listingId,
         buyerId: user.id,
         buyerName: data.buyerName,
@@ -2003,7 +2015,7 @@ export async function registerRoutes(
           ? `Submitted an offer of ${priceStr}${shipStr}.${data.message ? `\n"${data.message}"` : ""}`
           : `Requested to buy at asking price (${priceStr}${shipStr}).${data.message ? `\n"${data.message}"` : ""}`;
 
-      await storage.createShopRequestMessage({
+      await storage.createMarketplaceRequestMessage({
         requestId: created.id,
         senderId: user.id,
         body: summary,
@@ -2016,27 +2028,27 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/shop/requests/incoming", requireAuth, async (req, res, next) => {
+  app.get("/api/marketplace/requests/incoming", requireAuth, async (req, res, next) => {
     try {
       const user = req.user as any;
-      const requests = await storage.getShopRequestsForSeller(user.id);
+      const requests = await storage.getMarketplaceRequestsForSeller(user.id);
       res.json(requests);
     } catch (err) {
       next(err);
     }
   });
 
-  app.get("/api/shop/requests/outgoing", requireAuth, async (req, res, next) => {
+  app.get("/api/marketplace/requests/outgoing", requireAuth, async (req, res, next) => {
     try {
       const user = req.user as any;
-      const requests = await storage.getShopRequestsByBuyer(user.id);
+      const requests = await storage.getMarketplaceRequestsByBuyer(user.id);
       res.json(requests);
     } catch (err) {
       next(err);
     }
   });
 
-  app.post("/api/shop/requests/:id/action", requireAuth, async (req, res, next) => {
+  app.post("/api/marketplace/requests/:id/action", requireAuth, async (req, res, next) => {
     try {
       const user = req.user as any;
       const id = Number(req.params.id);
@@ -2044,7 +2056,7 @@ export async function registerRoutes(
         return res.status(400).json({ message: "Invalid request ID" });
       }
 
-      const existing = await storage.getShopRequest(id);
+      const existing = await storage.getMarketplaceRequest(id);
       if (!existing) return res.status(404).json({ message: "Offer/order not found" });
 
       const isSeller = existing.listingSellerId === user.id;
@@ -2055,7 +2067,7 @@ export async function registerRoutes(
         return res.status(403).json({ message: "You do not have access to this offer" });
       }
 
-      const parsed = shopRequestActionSchema.safeParse(req.body);
+      const parsed = marketplaceRequestActionSchema.safeParse(req.body);
       if (!parsed.success) {
         return res.status(400).json({ message: parsed.error.errors[0]?.message || "Invalid action" });
       }
@@ -2075,15 +2087,15 @@ export async function registerRoutes(
           return res.status(403).json({ message: "Waiting on the buyer to respond to your counter-offer" });
         }
 
-        const updated = await storage.updateShopRequest(id, { status: "accepted" });
+        const updated = await storage.updateMarketplaceRequest(id, { status: "accepted" });
         if (existing.listingStatus !== "sold") {
-          await storage.updateShopListing(current.listingId, { status: "pending" });
+          await storage.updateMarketplaceListing(current.listingId, { status: "pending" });
         }
         const shipPart =
           current.fulfillmentMethod === "shipping" && current.shippingCostCents > 0
             ? ` + ${fmt(current.shippingCostCents)} shipping`
             : "";
-        await storage.createShopRequestMessage({
+        await storage.createMarketplaceRequestMessage({
           requestId: id,
           senderId: user.id,
           body: `Accepted at ${fmt(current.offerAmountCents)}${shipPart}. Listing is now Pending — coordinate payment and handoff below!`,
@@ -2107,13 +2119,13 @@ export async function registerRoutes(
         }
 
         const nextLastOfferBy = isSeller ? "seller" : "buyer";
-        const updated = await storage.updateShopRequest(id, {
+        const updated = await storage.updateMarketplaceRequest(id, {
           status: "countered",
           offerAmountCents: counterAmountCents,
           lastOfferBy: nextLastOfferBy,
           counterNote: note || null,
         });
-        await storage.createShopRequestMessage({
+        await storage.createMarketplaceRequestMessage({
           requestId: id,
           senderId: user.id,
           body: `Sent a counter-offer of ${fmt(counterAmountCents)}.${note ? `\n"${note}"` : ""}`,
@@ -2129,8 +2141,8 @@ export async function registerRoutes(
         if (current.status !== "pending" && current.status !== "countered") {
           return res.status(400).json({ message: "This offer cannot be declined in its current state" });
         }
-        const updated = await storage.updateShopRequest(id, { status: "declined" });
-        await storage.createShopRequestMessage({
+        const updated = await storage.updateMarketplaceRequest(id, { status: "declined" });
+        await storage.createMarketplaceRequestMessage({
           requestId: id,
           senderId: user.id,
           body: `Declined the offer.${note ? `\n"${note}"` : ""}`,
@@ -2146,14 +2158,14 @@ export async function registerRoutes(
         if (current.status !== "pending" && current.status !== "countered" && current.status !== "accepted") {
           return res.status(400).json({ message: "This offer cannot be withdrawn" });
         }
-        const updated = await storage.updateShopRequest(id, { status: "withdrawn" });
+        const updated = await storage.updateMarketplaceRequest(id, { status: "withdrawn" });
         if (existing.listingStatus === "pending") {
-          const hasOther = await storage.hasOtherAcceptedShopRequests(current.listingId, id);
+          const hasOther = await storage.hasOtherAcceptedMarketplaceRequests(current.listingId, id);
           if (!hasOther) {
-            await storage.updateShopListing(current.listingId, { status: "available" });
+            await storage.updateMarketplaceListing(current.listingId, { status: "available" });
           }
         }
-        await storage.createShopRequestMessage({
+        await storage.createMarketplaceRequestMessage({
           requestId: id,
           senderId: user.id,
           body: `Withdrew the offer.${note ? `\n"${note}"` : ""}`,
@@ -2166,12 +2178,12 @@ export async function registerRoutes(
         if (!isSeller && !isAdminUser) {
           return res.status(403).json({ message: "Only the seller can mark an order completed" });
         }
-        const updated = await storage.updateShopRequest(id, { status: "completed" });
-        await storage.updateShopListing(current.listingId, { status: "sold" });
-        await storage.createShopRequestMessage({
+        const updated = await storage.updateMarketplaceRequest(id, { status: "completed" });
+        await storage.updateMarketplaceListing(current.listingId, { status: "sold" });
+        await storage.createMarketplaceRequestMessage({
           requestId: id,
           senderId: user.id,
-          body: "Marked the item Sold / Completed. Thanks for using the CVDGA Shop!",
+          body: "Marked the item Sold / Completed. Thanks for using the CVDGA Marketplace!",
           messageType: "system",
         });
         return res.json(updated);
@@ -2181,9 +2193,9 @@ export async function registerRoutes(
         if (!isSeller && !isAdminUser) {
           return res.status(403).json({ message: "Only the seller can reopen a listing" });
         }
-        const updated = await storage.updateShopRequest(id, { status: "declined" });
-        await storage.updateShopListing(current.listingId, { status: "available" });
-        await storage.createShopRequestMessage({
+        const updated = await storage.updateMarketplaceRequest(id, { status: "declined" });
+        await storage.updateMarketplaceListing(current.listingId, { status: "available" });
+        await storage.createMarketplaceRequestMessage({
           requestId: id,
           senderId: user.id,
           body: `Reopened listing to Available.${note ? `\n"${note}"` : ""}`,
@@ -2198,14 +2210,14 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/shop/requests/:id/messages", requireAuth, async (req, res, next) => {
+  app.get("/api/marketplace/requests/:id/messages", requireAuth, async (req, res, next) => {
     try {
       const user = req.user as any;
       const id = Number(req.params.id);
       if (!Number.isInteger(id) || id <= 0) {
         return res.status(400).json({ message: "Invalid request ID" });
       }
-      const existing = await storage.getShopRequest(id);
+      const existing = await storage.getMarketplaceRequest(id);
       if (!existing) return res.status(404).json({ message: "Offer/order not found" });
 
       const isSeller = existing.listingSellerId === user.id;
@@ -2215,7 +2227,7 @@ export async function registerRoutes(
         return res.status(403).json({ message: "You do not have permission to view these messages" });
       }
 
-      const messages = await storage.getShopRequestMessages(
+      const messages = await storage.getMarketplaceRequestMessages(
         id,
         existing.listingSellerId,
         existing.request.buyerId
@@ -2226,14 +2238,14 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/shop/requests/:id/messages", requireAuth, async (req, res, next) => {
+  app.post("/api/marketplace/requests/:id/messages", requireAuth, async (req, res, next) => {
     try {
       const user = req.user as any;
       const id = Number(req.params.id);
       if (!Number.isInteger(id) || id <= 0) {
         return res.status(400).json({ message: "Invalid request ID" });
       }
-      const existing = await storage.getShopRequest(id);
+      const existing = await storage.getMarketplaceRequest(id);
       if (!existing) return res.status(404).json({ message: "Offer/order not found" });
 
       const isSeller = existing.listingSellerId === user.id;
@@ -2243,12 +2255,12 @@ export async function registerRoutes(
         return res.status(403).json({ message: "You do not have permission to message on this offer" });
       }
 
-      const parsed = insertShopRequestMessageSchema.safeParse(req.body);
+      const parsed = insertMarketplaceRequestMessageSchema.safeParse(req.body);
       if (!parsed.success) {
         return res.status(400).json({ message: parsed.error.errors[0]?.message || "Invalid message" });
       }
 
-      const created = await storage.createShopRequestMessage({
+      const created = await storage.createMarketplaceRequestMessage({
         requestId: id,
         senderId: user.id,
         body: parsed.data.body,

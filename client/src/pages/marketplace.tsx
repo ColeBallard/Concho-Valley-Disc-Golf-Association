@@ -5,19 +5,19 @@ import { useAuth } from "@/hooks/use-auth";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import {
-  SHOP_CATEGORIES,
-  SHOP_CONDITIONS,
-  SHOP_STATUSES,
-  type ShopCategory,
-  type ShopCondition,
-  type ShopFulfillmentMethod,
-  type ShopPaymentMethod,
-  type ShopRequestType,
-  type ShopListingWithSeller,
-  type ShopRequestWithListing,
+  MARKETPLACE_CATEGORIES,
+  MARKETPLACE_CONDITIONS,
+  MARKETPLACE_STATUSES,
+  type MarketplaceCategory,
+  type MarketplaceCondition,
+  type MarketplaceFulfillmentMethod,
+  type MarketplacePaymentMethod,
+  type MarketplaceRequestType,
+  type MarketplaceListingWithSeller,
+  type MarketplaceRequestWithListing,
 } from "@shared/schema";
 import {
-  ShopOfferModal,
+  MarketplaceOfferModal,
   formatCents,
   formatListingPrice,
   paymentMethodLabel,
@@ -25,7 +25,7 @@ import {
   buildVenmoUrl,
   buildCashAppUrl,
   buildPaypalUrl,
-} from "@/components/shop-offer-modal";
+} from "@/components/marketplace-offer-modal";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -188,8 +188,8 @@ interface ListingFormState {
   title: string;
   description: string;
   priceDollars: string;
-  category: ShopCategory;
-  condition: ShopCondition | "";
+  category: MarketplaceCategory;
+  condition: MarketplaceCondition | "";
   discBrand: string;
   discMoldPlastic: string;
   discWeightGrams: string;
@@ -236,13 +236,13 @@ const defaultListingForm: ListingFormState = {
   zelleInfo: "",
 };
 
-function listingToFormState(listing: ShopListingWithSeller): ListingFormState {
+function listingToFormState(listing: MarketplaceListingWithSeller): ListingFormState {
   return {
     title: listing.title,
     description: listing.description,
     priceDollars: listing.priceCents != null ? (listing.priceCents / 100).toFixed(2) : "",
-    category: listing.category as ShopCategory,
-    condition: (listing.condition as ShopCondition) || "",
+    category: listing.category as MarketplaceCategory,
+    condition: (listing.condition as MarketplaceCondition) || "",
     discBrand: listing.discBrand || "",
     discMoldPlastic: listing.discMoldPlastic || "",
     discWeightGrams: listing.discWeightGrams ? String(listing.discWeightGrams) : "",
@@ -265,7 +265,7 @@ function listingToFormState(listing: ShopListingWithSeller): ListingFormState {
   };
 }
 
-export default function ShopPage() {
+export default function MarketplacePage() {
   const { user, isAuthenticated, isAdmin } = useAuth();
   const { toast } = useToast();
 
@@ -280,42 +280,42 @@ export default function ShopPage() {
   const [selectedListingId, setSelectedListingId] = useState<number | null>(null);
   const [activeOfferId, setActiveOfferId] = useState<number | null>(null);
   const [listingFormOpen, setListingFormOpen] = useState(false);
-  const [editingListing, setEditingListing] = useState<ShopListingWithSeller | null>(null);
+  const [editingListing, setEditingListing] = useState<MarketplaceListingWithSeller | null>(null);
   const [formState, setFormState] = useState<ListingFormState>(defaultListingForm);
   const [uploadingImage, setUploadingImage] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const [deleteTarget, setDeleteTarget] = useState<ShopListingWithSeller | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<MarketplaceListingWithSeller | null>(null);
 
   // Buy Now / Make an Offer form state inside listing detail modal
   const [showOfferForm, setShowOfferForm] = useState(false);
-  const [reqType, setReqType] = useState<ShopRequestType>("buy_now");
+  const [reqType, setReqType] = useState<MarketplaceRequestType>("buy_now");
   const [reqOfferDollars, setReqOfferDollars] = useState("");
-  const [reqFulfillment, setReqFulfillment] = useState<ShopFulfillmentMethod>("pickup");
+  const [reqFulfillment, setReqFulfillment] = useState<MarketplaceFulfillmentMethod>("pickup");
   const [reqShippingName, setReqShippingName] = useState("");
   const [reqShippingAddress, setReqShippingAddress] = useState("");
   const [reqBuyerName, setReqBuyerName] = useState("");
   const [reqBuyerEmail, setReqBuyerEmail] = useState("");
   const [reqBuyerPhone, setReqBuyerPhone] = useState("");
-  const [reqPaymentMethod, setReqPaymentMethod] = useState<ShopPaymentMethod>("in_person");
+  const [reqPaymentMethod, setReqPaymentMethod] = useState<MarketplacePaymentMethod>("in_person");
   const [reqMessage, setReqMessage] = useState("");
 
-  const { data: listings = [], isLoading: loadingListings } = useQuery<ShopListingWithSeller[]>({
-    queryKey: ["/api/shop/listings"],
+  const { data: listings = [], isLoading: loadingListings } = useQuery<MarketplaceListingWithSeller[]>({
+    queryKey: ["/api/marketplace/listings"],
   });
 
-  const { data: myListings = [], isLoading: loadingMyListings } = useQuery<ShopListingWithSeller[]>({
-    queryKey: ["/api/shop/my-listings"],
+  const { data: myListings = [], isLoading: loadingMyListings } = useQuery<MarketplaceListingWithSeller[]>({
+    queryKey: ["/api/marketplace/my-listings"],
     enabled: isAuthenticated,
   });
 
-  const { data: incomingRequests = [], isLoading: loadingIncoming } = useQuery<ShopRequestWithListing[]>({
-    queryKey: ["/api/shop/requests/incoming"],
+  const { data: incomingRequests = [], isLoading: loadingIncoming } = useQuery<MarketplaceRequestWithListing[]>({
+    queryKey: ["/api/marketplace/requests/incoming"],
     enabled: isAuthenticated,
   });
 
-  const { data: outgoingRequests = [], isLoading: loadingOutgoing } = useQuery<ShopRequestWithListing[]>({
-    queryKey: ["/api/shop/requests/outgoing"],
+  const { data: outgoingRequests = [], isLoading: loadingOutgoing } = useQuery<MarketplaceRequestWithListing[]>({
+    queryKey: ["/api/marketplace/requests/outgoing"],
     enabled: isAuthenticated,
   });
 
@@ -426,24 +426,24 @@ export default function ShopPage() {
     return result;
   }, [listings, statusFilter, categoryFilter, conditionFilter, fulfillmentFilter, searchQuery, sortBy]);
 
-  const invalidateShopQueries = () => {
-    queryClient.invalidateQueries({ queryKey: ["/api/shop/listings"] });
-    queryClient.invalidateQueries({ queryKey: ["/api/shop/my-listings"] });
-    queryClient.invalidateQueries({ queryKey: ["/api/shop/requests/incoming"] });
-    queryClient.invalidateQueries({ queryKey: ["/api/shop/requests/outgoing"] });
+  const invalidateMarketplaceQueries = () => {
+    queryClient.invalidateQueries({ queryKey: ["/api/marketplace/listings"] });
+    queryClient.invalidateQueries({ queryKey: ["/api/marketplace/my-listings"] });
+    queryClient.invalidateQueries({ queryKey: ["/api/marketplace/requests/incoming"] });
+    queryClient.invalidateQueries({ queryKey: ["/api/marketplace/requests/outgoing"] });
   };
 
   const createListingMutation = useMutation({
     mutationFn: async (payload: Record<string, unknown>) => {
-      const res = await apiRequest("POST", "/api/shop/listings", payload);
+      const res = await apiRequest("POST", "/api/marketplace/listings", payload);
       return res.json();
     },
     onSuccess: () => {
-      invalidateShopQueries();
+      invalidateMarketplaceQueries();
       setListingFormOpen(false);
       setEditingListing(null);
       setFormState(defaultListingForm);
-      toast({ title: "Listing posted", description: "Your item is now live in the CVDGA Shop." });
+      toast({ title: "Listing posted", description: "Your item is now live in the CVDGA Marketplace." });
     },
     onError: (err: Error) => {
       toast({
@@ -456,11 +456,11 @@ export default function ShopPage() {
 
   const updateListingMutation = useMutation({
     mutationFn: async ({ id, data }: { id: number; data: Record<string, unknown> }) => {
-      const res = await apiRequest("PATCH", `/api/shop/listings/${id}`, data);
+      const res = await apiRequest("PATCH", `/api/marketplace/listings/${id}`, data);
       return res.json();
     },
     onSuccess: () => {
-      invalidateShopQueries();
+      invalidateMarketplaceQueries();
       setListingFormOpen(false);
       setEditingListing(null);
       toast({ title: "Listing updated" });
@@ -476,10 +476,10 @@ export default function ShopPage() {
 
   const deleteListingMutation = useMutation({
     mutationFn: async (id: number) => {
-      await apiRequest("DELETE", `/api/shop/listings/${id}`);
+      await apiRequest("DELETE", `/api/marketplace/listings/${id}`);
     },
     onSuccess: () => {
-      invalidateShopQueries();
+      invalidateMarketplaceQueries();
       if (deleteTarget && selectedListingId === deleteTarget.id) {
         setSelectedListingId(null);
       }
@@ -497,11 +497,11 @@ export default function ShopPage() {
 
   const createRequestMutation = useMutation({
     mutationFn: async ({ listingId, data }: { listingId: number; data: Record<string, unknown> }) => {
-      const res = await apiRequest("POST", `/api/shop/listings/${listingId}/requests`, data);
+      const res = await apiRequest("POST", `/api/marketplace/listings/${listingId}/requests`, data);
       return res.json();
     },
     onSuccess: (created) => {
-      invalidateShopQueries();
+      invalidateMarketplaceQueries();
       setShowOfferForm(false);
       setSelectedListingId(null);
       setActiveTab("outgoing");
@@ -526,7 +526,7 @@ export default function ShopPage() {
     setListingFormOpen(true);
   };
 
-  const openEditModal = (listing: ShopListingWithSeller) => {
+  const openEditModal = (listing: MarketplaceListingWithSeller) => {
     setEditingListing(listing);
     setFormState(listingToFormState(listing));
     setListingFormOpen(true);
@@ -547,7 +547,7 @@ export default function ShopPage() {
     try {
       const fd = new FormData();
       fd.append("image", file);
-      const res = await fetch("/api/shop/upload", {
+      const res = await fetch("/api/marketplace/upload", {
         method: "POST",
         body: fd,
         credentials: "include",
@@ -716,7 +716,7 @@ export default function ShopPage() {
     toast({ title: `Copied ${label}`, description: value });
   };
 
-  const canManageListing = (listing: ShopListingWithSeller) =>
+  const canManageListing = (listing: MarketplaceListingWithSeller) =>
     isAuthenticated && (listing.sellerId === user?.id || isAdmin);
 
   return (
@@ -726,8 +726,8 @@ export default function ShopPage() {
         <div>
           <div className="flex items-center gap-2.5">
             <Store className="w-7 h-7 text-primary shrink-0" />
-            <h1 className="text-2xl font-bold tracking-tight" data-testid="text-shop-title">
-              CVDGA Shop
+            <h1 className="text-2xl font-bold tracking-tight" data-testid="text-marketplace-title">
+              CVDGA Marketplace
             </h1>
           </div>
           <p className="text-sm text-muted-foreground mt-1">
@@ -795,7 +795,7 @@ export default function ShopPage() {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     className="pl-9"
-                    data-testid="input-shop-search"
+                    data-testid="input-marketplace-search"
                   />
                 </div>
                 <Select value={categoryFilter} onValueChange={setCategoryFilter}>
@@ -804,7 +804,7 @@ export default function ShopPage() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">All categories</SelectItem>
-                    {SHOP_CATEGORIES.map((cat) => (
+                    {MARKETPLACE_CATEGORIES.map((cat) => (
                       <SelectItem key={cat} value={cat}>
                         {cat}
                       </SelectItem>
@@ -817,7 +817,7 @@ export default function ShopPage() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">All conditions</SelectItem>
-                    {SHOP_CONDITIONS.map((cond) => (
+                    {MARKETPLACE_CONDITIONS.map((cond) => (
                       <SelectItem key={cond} value={cond}>
                         {cond}
                       </SelectItem>
@@ -911,7 +911,7 @@ export default function ShopPage() {
                     key={listing.id}
                     onClick={() => setSelectedListingId(listing.id)}
                     className="group cursor-pointer overflow-hidden flex flex-col hover:border-primary/50 transition-colors"
-                    data-testid={`shop-listing-card-${listing.id}`}
+                    data-testid={`marketplace-listing-card-${listing.id}`}
                   >
                     <div className="relative">
                       <ListingThumbnail
@@ -1167,7 +1167,7 @@ export default function ShopPage() {
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
-                              {SHOP_STATUSES.map((s) => (
+                              {MARKETPLACE_STATUSES.map((s) => (
                                 <SelectItem key={s} value={s} className="capitalize">
                                   {s.charAt(0).toUpperCase() + s.slice(1)}
                                 </SelectItem>
@@ -1400,12 +1400,12 @@ export default function ShopPage() {
       </Tabs>
 
       {/* OFFER / ORDER DETAIL + MESSAGE THREAD MODAL */}
-      <ShopOfferModal
+      <MarketplaceOfferModal
         request={activeOffer}
         currentUserId={user?.id ?? null}
         isAdmin={isAdmin}
         onClose={() => setActiveOfferId(null)}
-        onRefresh={invalidateShopQueries}
+        onRefresh={invalidateMarketplaceQueries}
       />
 
       {/* LISTING DETAIL & BUY NOW / MAKE OFFER MODAL */}
@@ -1685,7 +1685,7 @@ export default function ShopPage() {
                       )}
                     </span>
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      {SHOP_STATUSES.map((s) => (
+                      {MARKETPLACE_STATUSES.map((s) => (
                         <Button
                           key={s}
                           type="button"
@@ -1936,7 +1936,7 @@ export default function ShopPage() {
                         <Label htmlFor="req-payment">Payment method *</Label>
                         <Select
                           value={reqPaymentMethod}
-                          onValueChange={(v) => setReqPaymentMethod(v as ShopPaymentMethod)}
+                          onValueChange={(v) => setReqPaymentMethod(v as MarketplacePaymentMethod)}
                         >
                           <SelectTrigger id="req-payment" data-testid="select-req-payment">
                             <SelectValue />
@@ -2053,7 +2053,7 @@ export default function ShopPage() {
             </DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={handleSubmitListing} className="space-y-4" data-testid="form-shop-listing">
+          <form onSubmit={handleSubmitListing} className="space-y-4" data-testid="form-marketplace-listing">
             <div className="space-y-1.5">
               <Label htmlFor="listing-title">Title *</Label>
               <Input
@@ -2096,13 +2096,13 @@ export default function ShopPage() {
                 <Label htmlFor="listing-category">Category *</Label>
                 <Select
                   value={formState.category}
-                  onValueChange={(v) => setFormState((p) => ({ ...p, category: v as ShopCategory }))}
+                  onValueChange={(v) => setFormState((p) => ({ ...p, category: v as MarketplaceCategory }))}
                 >
                   <SelectTrigger id="listing-category" data-testid="select-listing-category">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {SHOP_CATEGORIES.map((cat) => (
+                    {MARKETPLACE_CATEGORIES.map((cat) => (
                       <SelectItem key={cat} value={cat}>
                         {cat}
                       </SelectItem>
@@ -2119,7 +2119,7 @@ export default function ShopPage() {
                 onValueChange={(v) =>
                   setFormState((p) => ({
                     ...p,
-                    condition: v === "__none__" ? "" : (v as ShopCondition),
+                    condition: v === "__none__" ? "" : (v as MarketplaceCondition),
                   }))
                 }
               >
@@ -2128,7 +2128,7 @@ export default function ShopPage() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="__none__">Not specified</SelectItem>
-                  {SHOP_CONDITIONS.map((cond) => (
+                  {MARKETPLACE_CONDITIONS.map((cond) => (
                     <SelectItem key={cond} value={cond}>
                       {cond}
                     </SelectItem>

@@ -463,7 +463,7 @@ export const updateProfileSchema = z.object({
   ).optional().nullable(),
 });
 
-export const SHOP_CATEGORIES = [
+export const MARKETPLACE_CATEGORIES = [
   "Discs",
   "Bags & Carts",
   "Baskets",
@@ -472,16 +472,16 @@ export const SHOP_CATEGORIES = [
   "Club Merch",
 ] as const;
 
-export const SHOP_CONDITIONS = [
+export const MARKETPLACE_CONDITIONS = [
   "New",
   "Like New",
   "Good",
   "Used",
 ] as const;
 
-export const SHOP_STATUSES = ["available", "pending", "sold"] as const;
+export const MARKETPLACE_STATUSES = ["available", "pending", "sold"] as const;
 
-export const SHOP_PAYMENT_METHODS = [
+export const MARKETPLACE_PAYMENT_METHODS = [
   "in_person",
   "venmo",
   "cash_app",
@@ -489,11 +489,11 @@ export const SHOP_PAYMENT_METHODS = [
   "zelle",
 ] as const;
 
-export const SHOP_FULFILLMENT_METHODS = ["pickup", "shipping"] as const;
+export const MARKETPLACE_FULFILLMENT_METHODS = ["pickup", "shipping"] as const;
 
-export const SHOP_REQUEST_TYPES = ["buy_now", "offer"] as const;
+export const MARKETPLACE_REQUEST_TYPES = ["buy_now", "offer"] as const;
 
-export const SHOP_REQUEST_STATUSES = [
+export const MARKETPLACE_REQUEST_STATUSES = [
   "pending",
   "countered",
   "accepted",
@@ -502,7 +502,7 @@ export const SHOP_REQUEST_STATUSES = [
   "completed",
 ] as const;
 
-export const shopListings = pgTable("shop_listings", {
+export const marketplaceListings = pgTable("shop_listings", {
   id: serial("id").primaryKey(),
   sellerId: integer("seller_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   title: text("title").notNull(),
@@ -533,9 +533,9 @@ export const shopListings = pgTable("shop_listings", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
-export const shopRequests = pgTable("shop_requests", {
+export const marketplaceRequests = pgTable("shop_requests", {
   id: serial("id").primaryKey(),
-  listingId: integer("listing_id").notNull().references(() => shopListings.id, { onDelete: "cascade" }),
+  listingId: integer("listing_id").notNull().references(() => marketplaceListings.id, { onDelete: "cascade" }),
   buyerId: integer("buyer_id").references(() => users.id, { onDelete: "set null" }),
   buyerName: text("buyer_name").notNull(),
   buyerEmail: text("buyer_email").notNull(),
@@ -555,9 +555,9 @@ export const shopRequests = pgTable("shop_requests", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
-export const shopRequestMessages = pgTable("shop_request_messages", {
+export const marketplaceRequestMessages = pgTable("shop_request_messages", {
   id: serial("id").primaryKey(),
-  requestId: integer("request_id").notNull().references(() => shopRequests.id, { onDelete: "cascade" }),
+  requestId: integer("request_id").notNull().references(() => marketplaceRequests.id, { onDelete: "cascade" }),
   senderId: integer("sender_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   body: text("body").notNull(),
   messageType: text("message_type").notNull().default("chat"),
@@ -579,7 +579,7 @@ const imageUrlSchema = z
   .optional()
   .nullable();
 
-const shopListingBaseSchema = z.object({
+const marketplaceListingBaseSchema = z.object({
   title: z.string().trim().min(2, "Title must be at least 2 characters").max(120, "Title must be under 120 characters"),
   description: z.string().trim().min(5, "Description must be at least 5 characters").max(2000, "Description must be under 2000 characters"),
   priceCents: z
@@ -589,9 +589,9 @@ const shopListingBaseSchema = z.object({
     .max(1000000, "Price is too high")
     .nullable()
     .optional(),
-  category: z.enum(SHOP_CATEGORIES),
-  condition: z.enum(SHOP_CONDITIONS).nullable().optional(),
-  status: z.enum(SHOP_STATUSES).optional(),
+  category: z.enum(MARKETPLACE_CATEGORIES),
+  condition: z.enum(MARKETPLACE_CONDITIONS).nullable().optional(),
+  status: z.enum(MARKETPLACE_STATUSES).optional(),
   discBrand: z.string().trim().max(80).optional().nullable(),
   discMoldPlastic: z.string().trim().max(100).optional().nullable(),
   discWeightGrams: z.number().int().min(50, "Weight must be between 50g and 250g").max(250, "Weight must be between 50g and 250g").optional().nullable(),
@@ -612,7 +612,7 @@ const shopListingBaseSchema = z.object({
   zelleInfo: z.string().trim().max(160).optional().nullable(),
 });
 
-export const insertShopListingSchema = shopListingBaseSchema
+export const insertMarketplaceListingSchema = marketplaceListingBaseSchema
   .refine(
     (data) => data.allowPickup || data.allowShipping,
     { message: "Select at least one fulfillment option (Local Pickup or Shipping)", path: ["allowPickup"] }
@@ -643,19 +643,19 @@ export const insertShopListingSchema = shopListingBaseSchema
     { message: "Enter your Zelle email or phone when Zelle is enabled", path: ["zelleInfo"] }
   );
 
-export const updateShopListingSchema = shopListingBaseSchema.partial();
+export const updateMarketplaceListingSchema = marketplaceListingBaseSchema.partial();
 
-export const insertShopRequestSchema = z
+export const insertMarketplaceRequestSchema = z
   .object({
     buyerName: z.string().trim().min(2, "Your name is required").max(100),
     buyerEmail: z.string().trim().email("A valid email address is required"),
     buyerPhone: z.string().trim().max(30).optional().nullable(),
-    requestType: z.enum(SHOP_REQUEST_TYPES).default("buy_now"),
+    requestType: z.enum(MARKETPLACE_REQUEST_TYPES).default("buy_now"),
     offerAmountCents: z.number().int("Offer amount must be valid").min(0, "Offer cannot be negative").max(1000000).optional(),
-    fulfillmentMethod: z.enum(SHOP_FULFILLMENT_METHODS).default("pickup"),
+    fulfillmentMethod: z.enum(MARKETPLACE_FULFILLMENT_METHODS).default("pickup"),
     shippingName: z.string().trim().max(120).optional().nullable(),
     shippingAddress: z.string().trim().max(500).optional().nullable(),
-    paymentMethod: z.enum(SHOP_PAYMENT_METHODS),
+    paymentMethod: z.enum(MARKETPLACE_PAYMENT_METHODS),
     message: z.string().trim().max(1000, "Message must be under 1000 characters").optional().nullable(),
   })
   .refine(
@@ -668,37 +668,37 @@ export const insertShopRequestSchema = z
     }
   );
 
-export const shopRequestActionSchema = z.object({
+export const marketplaceRequestActionSchema = z.object({
   action: z.enum(["accept", "counter", "decline", "withdraw", "complete", "reopen"]),
   counterAmountCents: z.number().int().min(0, "Counter amount cannot be negative").max(1000000).optional(),
   note: z.string().trim().max(1000).optional().nullable(),
 });
 
-export const insertShopRequestMessageSchema = z.object({
+export const insertMarketplaceRequestMessageSchema = z.object({
   body: z.string().trim().min(1, "Message cannot be empty").max(2000, "Message is too long"),
 });
 
-export type ShopCategory = (typeof SHOP_CATEGORIES)[number];
-export type ShopCondition = (typeof SHOP_CONDITIONS)[number];
-export type ShopStatus = (typeof SHOP_STATUSES)[number];
-export type ShopPaymentMethod = (typeof SHOP_PAYMENT_METHODS)[number];
-export type ShopFulfillmentMethod = (typeof SHOP_FULFILLMENT_METHODS)[number];
-export type ShopRequestType = (typeof SHOP_REQUEST_TYPES)[number];
-export type ShopRequestStatus = (typeof SHOP_REQUEST_STATUSES)[number];
-export type ShopListing = typeof shopListings.$inferSelect;
-export type InsertShopListing = z.infer<typeof insertShopListingSchema>;
-export type ShopRequest = typeof shopRequests.$inferSelect;
-export type InsertShopRequest = z.infer<typeof insertShopRequestSchema>;
-export type ShopRequestMessage = typeof shopRequestMessages.$inferSelect;
+export type MarketplaceCategory = (typeof MARKETPLACE_CATEGORIES)[number];
+export type MarketplaceCondition = (typeof MARKETPLACE_CONDITIONS)[number];
+export type MarketplaceStatus = (typeof MARKETPLACE_STATUSES)[number];
+export type MarketplacePaymentMethod = (typeof MARKETPLACE_PAYMENT_METHODS)[number];
+export type MarketplaceFulfillmentMethod = (typeof MARKETPLACE_FULFILLMENT_METHODS)[number];
+export type MarketplaceRequestType = (typeof MARKETPLACE_REQUEST_TYPES)[number];
+export type MarketplaceRequestStatus = (typeof MARKETPLACE_REQUEST_STATUSES)[number];
+export type MarketplaceListing = typeof marketplaceListings.$inferSelect;
+export type InsertMarketplaceListing = z.infer<typeof insertMarketplaceListingSchema>;
+export type MarketplaceRequest = typeof marketplaceRequests.$inferSelect;
+export type InsertMarketplaceRequest = z.infer<typeof insertMarketplaceRequestSchema>;
+export type MarketplaceRequestMessage = typeof marketplaceRequestMessages.$inferSelect;
 
-export type ShopListingWithSeller = ShopListing & {
+export type MarketplaceListingWithSeller = MarketplaceListing & {
   sellerName: string;
   sellerUsername: string;
   sellerProfilePicture: string | null;
   pendingRequestCount: number;
 };
 
-export type ShopRequestWithListing = ShopRequest & {
+export type MarketplaceRequestWithListing = MarketplaceRequest & {
   listingTitle: string;
   listingPriceCents: number | null;
   listingImageUrl: string | null;
@@ -721,7 +721,7 @@ export type ShopRequestWithListing = ShopRequest & {
   messageCount: number;
 };
 
-export type ShopRequestMessageWithSender = ShopRequestMessage & {
+export type MarketplaceRequestMessageWithSender = MarketplaceRequestMessage & {
   senderName: string;
   senderUsername: string;
   senderRole: "buyer" | "seller" | "admin";

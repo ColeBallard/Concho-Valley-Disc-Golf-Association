@@ -2,13 +2,13 @@
 
 Community website and club platform for the [Concho Valley Disc Golf Association](https://cvdga.com) (CVDGA) in San Angelo, Texas.
 
-The app covers leagues, forums, a community marketplace/shop (Buy Now, offers, and messaging), membership, treasury, and admin tools. It is open source so clubs and contributors can self-host, study, and improve it.
+The app covers leagues, forums, a community marketplace (Buy Now, offers, and messaging), membership, treasury, and admin tools. It is open source so clubs and contributors can self-host, study, and improve it.
 
 ## Features
 
 - **Leagues** — schedules, events, player pages, leaderboards, and UDisc scraping
 - **Forums** — threads, comments, reactions, polls, and attachments
-- **Community marketplace / shop** — listings with Buy Now, offers, and buyer–seller messaging
+- **Community marketplace** — listings with Buy Now, offers, and buyer–seller messaging
 - **Membership** — applications, family members, shirt sizes, and admin review
 - **Treasury** — transaction categories and club finances
 - **Admin tools** — announcements, club info, users and roles, kanban, scrape health
