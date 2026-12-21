@@ -1,4 +1,5 @@
 import * as cheerio from "cheerio";
+import type { AnyNode } from "domhandler";
 import { storage } from "./storage";
 
 export async function scrapePdgaRating(pdgaNumber: string): Promise<number | null> {
@@ -312,7 +313,7 @@ function extractLeaderboardFromNextData(data: any): LeaderboardEntry[] {
             const divName = div.name || div.divisionName || div.pdgaDiv || null;
             const players = div.players || div.results || div.entries || div.leaderboard || [];
             if (Array.isArray(players) && players.length > 0) {
-              parseDivisionEntries(players, divName ? String(divName) : null);
+              parseDivisionEntries(players, divName ? String(divName) : undefined);
             }
           }
           if (entries.length > 0) return true;
@@ -753,7 +754,7 @@ function parseDivisionText(text: string): { code: string; name: string } | null 
   return null;
 }
 
-function findTableDivision($: cheerio.CheerioAPI, table: cheerio.AnyNode): { code: string; name: string } {
+function findTableDivision($: cheerio.CheerioAPI, table: AnyNode): { code: string; name: string } {
   const tryEl = (el: cheerio.Cheerio<any>): { code: string; name: string } | null => {
     if (!el.length) return null;
     return parseDivisionText(el.text());
@@ -765,7 +766,7 @@ function findTableDivision($: cheerio.CheerioAPI, table: cheerio.AnyNode): { cod
 
   // 2. All previous siblings (closest first)
   let found: { code: string; name: string } | null = null;
-  $(table).prevAll().each((_: number, el: cheerio.AnyNode) => {
+  $(table).prevAll().each((_: number, el: AnyNode) => {
     if (found) return false;
     const candidate = parseDivisionText($(el).text());
     if (candidate) { found = candidate; return false; }

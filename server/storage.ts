@@ -511,7 +511,7 @@ export const storage = {
       const results = await db.select().from(leagueResults).where(eq(leagueResults.playerId, player.id));
       for (const r of results) {
         const event = await this.getEvent(r.eventId);
-        const league = event ? await this.getLeague(event.leagueId) : null;
+        const league = event?.leagueId != null ? await this.getLeague(event.leagueId) : null;
         allResults.push({
           ...r,
           eventName: event?.name || "Unknown",
@@ -1034,7 +1034,7 @@ export const storage = {
     await db.delete(kanbanSubtasks).where(eq(kanbanSubtasks.id, id));
   },
 
-  async createMembershipApplication(data: InsertMembershipApplication) {
+  async createMembershipApplication(data: InsertMembershipApplication & { userId?: number | null }) {
     const [app] = await db.insert(membershipApplications).values(data).returning();
     return app;
   },
