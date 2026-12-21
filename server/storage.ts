@@ -7,9 +7,9 @@ import {
   kanbanBuckets, kanbanItems, kanbanItemAssignees, kanbanSubtasks,
   kanbanLabels, kanbanItemLabels, kanbanAttachments,
   membershipApplications, shirtInventory, pdgaPlayerEvents, passwordResetTokens,
-  shopListings, shopRequests, shopRequestMessages,
+  marketplaceListings, marketplaceRequests, marketplaceRequestMessages,
   type User, type InsertUser, type InsertMembershipApplication, type ShirtInventoryItem, type PdgaPlayerEvent,
-  type ShopListing, type ShopListingWithSeller, type ShopRequestWithListing, type ShopRequestMessageWithSender
+  type MarketplaceListing, type MarketplaceListingWithSeller, type MarketplaceRequestWithListing, type MarketplaceRequestMessageWithSender
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, and, gte, lt, ilike, or, sql } from "drizzle-orm";
@@ -1218,26 +1218,26 @@ export const storage = {
       .orderBy(desc(announcements.createdAt));
   },
 
-  async getShopListings(): Promise<ShopListingWithSeller[]> {
+  async getMarketplaceListings(): Promise<MarketplaceListingWithSeller[]> {
     const rows = await db
       .select({
-        listing: shopListings,
+        listing: marketplaceListings,
         sellerDisplayName: users.displayName,
         sellerUsername: users.username,
         sellerProfilePicture: users.profilePicture,
       })
-      .from(shopListings)
-      .innerJoin(users, eq(shopListings.sellerId, users.id))
-      .orderBy(desc(shopListings.createdAt));
+      .from(marketplaceListings)
+      .innerJoin(users, eq(marketplaceListings.sellerId, users.id))
+      .orderBy(desc(marketplaceListings.createdAt));
 
     const pendingCounts = await db
       .select({
-        listingId: shopRequests.listingId,
+        listingId: marketplaceRequests.listingId,
         count: sql<number>`count(*)::int`,
       })
-      .from(shopRequests)
-      .where(eq(shopRequests.status, "pending"))
-      .groupBy(shopRequests.listingId);
+      .from(marketplaceRequests)
+      .where(eq(marketplaceRequests.status, "pending"))
+      .groupBy(marketplaceRequests.listingId);
 
     const countMap = new Map(pendingCounts.map((c) => [c.listingId, c.count]));
 
@@ -1250,24 +1250,24 @@ export const storage = {
     }));
   },
 
-  async getShopListing(id: number): Promise<ShopListingWithSeller | null> {
+  async getMarketplaceListing(id: number): Promise<MarketplaceListingWithSeller | null> {
     const [row] = await db
       .select({
-        listing: shopListings,
+        listing: marketplaceListings,
         sellerDisplayName: users.displayName,
         sellerUsername: users.username,
         sellerProfilePicture: users.profilePicture,
       })
-      .from(shopListings)
-      .innerJoin(users, eq(shopListings.sellerId, users.id))
-      .where(eq(shopListings.id, id));
+      .from(marketplaceListings)
+      .innerJoin(users, eq(marketplaceListings.sellerId, users.id))
+      .where(eq(marketplaceListings.id, id));
 
     if (!row) return null;
 
     const [pendingCountRow] = await db
       .select({ count: sql<number>`count(*)::int` })
-      .from(shopRequests)
-      .where(and(eq(shopRequests.listingId, id), eq(shopRequests.status, "pending")));
+      .from(marketplaceRequests)
+      .where(and(eq(marketplaceRequests.listingId, id), eq(marketplaceRequests.status, "pending")));
 
     return {
       ...row.listing,
@@ -1278,27 +1278,27 @@ export const storage = {
     };
   },
 
-  async getShopListingsBySeller(sellerId: number): Promise<ShopListingWithSeller[]> {
+  async getMarketplaceListingsBySeller(sellerId: number): Promise<MarketplaceListingWithSeller[]> {
     const rows = await db
       .select({
-        listing: shopListings,
+        listing: marketplaceListings,
         sellerDisplayName: users.displayName,
         sellerUsername: users.username,
         sellerProfilePicture: users.profilePicture,
       })
-      .from(shopListings)
-      .innerJoin(users, eq(shopListings.sellerId, users.id))
-      .where(eq(shopListings.sellerId, sellerId))
-      .orderBy(desc(shopListings.createdAt));
+      .from(marketplaceListings)
+      .innerJoin(users, eq(marketplaceListings.sellerId, users.id))
+      .where(eq(marketplaceListings.sellerId, sellerId))
+      .orderBy(desc(marketplaceListings.createdAt));
 
     const pendingCounts = await db
       .select({
-        listingId: shopRequests.listingId,
+        listingId: marketplaceRequests.listingId,
         count: sql<number>`count(*)::int`,
       })
-      .from(shopRequests)
-      .where(eq(shopRequests.status, "pending"))
-      .groupBy(shopRequests.listingId);
+      .from(marketplaceRequests)
+      .where(eq(marketplaceRequests.status, "pending"))
+      .groupBy(marketplaceRequests.listingId);
 
     const countMap = new Map(pendingCounts.map((c) => [c.listingId, c.count]));
 
@@ -1311,7 +1311,7 @@ export const storage = {
     }));
   },
 
-  async createShopListing(data: {
+  async createMarketplaceListing(data: {
     sellerId: number;
     title: string;
     description: string;
@@ -1336,28 +1336,28 @@ export const storage = {
     paypalHandle?: string | null;
     acceptsZelle: boolean;
     zelleInfo?: string | null;
-  }): Promise<ShopListing> {
-    const [created] = await db.insert(shopListings).values(data).returning();
+  }): Promise<MarketplaceListing> {
+    const [created] = await db.insert(marketplaceListings).values(data).returning();
     return created;
   },
 
-  async updateShopListing(
+  async updateMarketplaceListing(
     id: number,
-    data: Partial<Omit<ShopListing, "id" | "sellerId" | "createdAt">>
-  ): Promise<ShopListing | null> {
+    data: Partial<Omit<MarketplaceListing, "id" | "sellerId" | "createdAt">>
+  ): Promise<MarketplaceListing | null> {
     const [updated] = await db
-      .update(shopListings)
+      .update(marketplaceListings)
       .set({ ...data, updatedAt: new Date() })
-      .where(eq(shopListings.id, id))
+      .where(eq(marketplaceListings.id, id))
       .returning();
     return updated || null;
   },
 
-  async deleteShopListing(id: number): Promise<void> {
-    await db.delete(shopListings).where(eq(shopListings.id, id));
+  async deleteMarketplaceListing(id: number): Promise<void> {
+    await db.delete(marketplaceListings).where(eq(marketplaceListings.id, id));
   },
 
-  async createShopRequest(data: {
+  async createMarketplaceRequest(data: {
     listingId: number;
     buyerId: number;
     buyerName: string;
@@ -1373,62 +1373,62 @@ export const storage = {
     message?: string | null;
     lastOfferBy?: string;
   }) {
-    const [created] = await db.insert(shopRequests).values(data).returning();
+    const [created] = await db.insert(marketplaceRequests).values(data).returning();
     return created;
   },
 
-  async getShopRequest(id: number) {
+  async getMarketplaceRequest(id: number) {
     const [row] = await db
       .select({
-        request: shopRequests,
-        listingSellerId: shopListings.sellerId,
-        listingStatus: shopListings.status,
-        listingTitle: shopListings.title,
+        request: marketplaceRequests,
+        listingSellerId: marketplaceListings.sellerId,
+        listingStatus: marketplaceListings.status,
+        listingTitle: marketplaceListings.title,
       })
-      .from(shopRequests)
-      .innerJoin(shopListings, eq(shopRequests.listingId, shopListings.id))
-      .where(eq(shopRequests.id, id));
+      .from(marketplaceRequests)
+      .innerJoin(marketplaceListings, eq(marketplaceRequests.listingId, marketplaceListings.id))
+      .where(eq(marketplaceRequests.id, id));
     return row || null;
   },
 
-  async getShopRequestsForSeller(sellerId: number): Promise<ShopRequestWithListing[]> {
+  async getMarketplaceRequestsForSeller(sellerId: number): Promise<MarketplaceRequestWithListing[]> {
     const rows = await db
       .select({
-        request: shopRequests,
-        listingTitle: shopListings.title,
-        listingPriceCents: shopListings.priceCents,
-        listingImageUrl: shopListings.imageUrl,
-        listingStatus: shopListings.status,
-        listingPickupLocation: shopListings.pickupLocation,
-        listingAllowPickup: shopListings.allowPickup,
-        listingAllowShipping: shopListings.allowShipping,
-        listingShippingCostCents: shopListings.shippingCostCents,
-        sellerId: shopListings.sellerId,
-        acceptsInPerson: shopListings.acceptsInPerson,
-        acceptsVenmo: shopListings.acceptsVenmo,
-        venmoHandle: shopListings.venmoHandle,
-        acceptsCashApp: shopListings.acceptsCashApp,
-        cashAppTag: shopListings.cashAppTag,
-        acceptsPaypal: shopListings.acceptsPaypal,
-        paypalHandle: shopListings.paypalHandle,
-        acceptsZelle: shopListings.acceptsZelle,
-        zelleInfo: shopListings.zelleInfo,
+        request: marketplaceRequests,
+        listingTitle: marketplaceListings.title,
+        listingPriceCents: marketplaceListings.priceCents,
+        listingImageUrl: marketplaceListings.imageUrl,
+        listingStatus: marketplaceListings.status,
+        listingPickupLocation: marketplaceListings.pickupLocation,
+        listingAllowPickup: marketplaceListings.allowPickup,
+        listingAllowShipping: marketplaceListings.allowShipping,
+        listingShippingCostCents: marketplaceListings.shippingCostCents,
+        sellerId: marketplaceListings.sellerId,
+        acceptsInPerson: marketplaceListings.acceptsInPerson,
+        acceptsVenmo: marketplaceListings.acceptsVenmo,
+        venmoHandle: marketplaceListings.venmoHandle,
+        acceptsCashApp: marketplaceListings.acceptsCashApp,
+        cashAppTag: marketplaceListings.cashAppTag,
+        acceptsPaypal: marketplaceListings.acceptsPaypal,
+        paypalHandle: marketplaceListings.paypalHandle,
+        acceptsZelle: marketplaceListings.acceptsZelle,
+        zelleInfo: marketplaceListings.zelleInfo,
         sellerDisplayName: users.displayName,
         sellerUsername: users.username,
       })
-      .from(shopRequests)
-      .innerJoin(shopListings, eq(shopRequests.listingId, shopListings.id))
-      .innerJoin(users, eq(shopListings.sellerId, users.id))
-      .where(eq(shopListings.sellerId, sellerId))
-      .orderBy(desc(shopRequests.updatedAt), desc(shopRequests.createdAt));
+      .from(marketplaceRequests)
+      .innerJoin(marketplaceListings, eq(marketplaceRequests.listingId, marketplaceListings.id))
+      .innerJoin(users, eq(marketplaceListings.sellerId, users.id))
+      .where(eq(marketplaceListings.sellerId, sellerId))
+      .orderBy(desc(marketplaceRequests.updatedAt), desc(marketplaceRequests.createdAt));
 
     const msgCounts = await db
       .select({
-        requestId: shopRequestMessages.requestId,
+        requestId: marketplaceRequestMessages.requestId,
         count: sql<number>`count(*)::int`,
       })
-      .from(shopRequestMessages)
-      .groupBy(shopRequestMessages.requestId);
+      .from(marketplaceRequestMessages)
+      .groupBy(marketplaceRequestMessages.requestId);
     const msgCountMap = new Map(msgCounts.map((m) => [m.requestId, m.count]));
 
     return rows.map((row) => ({
@@ -1456,44 +1456,44 @@ export const storage = {
     }));
   },
 
-  async getShopRequestsByBuyer(buyerId: number): Promise<ShopRequestWithListing[]> {
+  async getMarketplaceRequestsByBuyer(buyerId: number): Promise<MarketplaceRequestWithListing[]> {
     const rows = await db
       .select({
-        request: shopRequests,
-        listingTitle: shopListings.title,
-        listingPriceCents: shopListings.priceCents,
-        listingImageUrl: shopListings.imageUrl,
-        listingStatus: shopListings.status,
-        listingPickupLocation: shopListings.pickupLocation,
-        listingAllowPickup: shopListings.allowPickup,
-        listingAllowShipping: shopListings.allowShipping,
-        listingShippingCostCents: shopListings.shippingCostCents,
-        sellerId: shopListings.sellerId,
-        acceptsInPerson: shopListings.acceptsInPerson,
-        acceptsVenmo: shopListings.acceptsVenmo,
-        venmoHandle: shopListings.venmoHandle,
-        acceptsCashApp: shopListings.acceptsCashApp,
-        cashAppTag: shopListings.cashAppTag,
-        acceptsPaypal: shopListings.acceptsPaypal,
-        paypalHandle: shopListings.paypalHandle,
-        acceptsZelle: shopListings.acceptsZelle,
-        zelleInfo: shopListings.zelleInfo,
+        request: marketplaceRequests,
+        listingTitle: marketplaceListings.title,
+        listingPriceCents: marketplaceListings.priceCents,
+        listingImageUrl: marketplaceListings.imageUrl,
+        listingStatus: marketplaceListings.status,
+        listingPickupLocation: marketplaceListings.pickupLocation,
+        listingAllowPickup: marketplaceListings.allowPickup,
+        listingAllowShipping: marketplaceListings.allowShipping,
+        listingShippingCostCents: marketplaceListings.shippingCostCents,
+        sellerId: marketplaceListings.sellerId,
+        acceptsInPerson: marketplaceListings.acceptsInPerson,
+        acceptsVenmo: marketplaceListings.acceptsVenmo,
+        venmoHandle: marketplaceListings.venmoHandle,
+        acceptsCashApp: marketplaceListings.acceptsCashApp,
+        cashAppTag: marketplaceListings.cashAppTag,
+        acceptsPaypal: marketplaceListings.acceptsPaypal,
+        paypalHandle: marketplaceListings.paypalHandle,
+        acceptsZelle: marketplaceListings.acceptsZelle,
+        zelleInfo: marketplaceListings.zelleInfo,
         sellerDisplayName: users.displayName,
         sellerUsername: users.username,
       })
-      .from(shopRequests)
-      .innerJoin(shopListings, eq(shopRequests.listingId, shopListings.id))
-      .innerJoin(users, eq(shopListings.sellerId, users.id))
-      .where(eq(shopRequests.buyerId, buyerId))
-      .orderBy(desc(shopRequests.updatedAt), desc(shopRequests.createdAt));
+      .from(marketplaceRequests)
+      .innerJoin(marketplaceListings, eq(marketplaceRequests.listingId, marketplaceListings.id))
+      .innerJoin(users, eq(marketplaceListings.sellerId, users.id))
+      .where(eq(marketplaceRequests.buyerId, buyerId))
+      .orderBy(desc(marketplaceRequests.updatedAt), desc(marketplaceRequests.createdAt));
 
     const msgCounts = await db
       .select({
-        requestId: shopRequestMessages.requestId,
+        requestId: marketplaceRequestMessages.requestId,
         count: sql<number>`count(*)::int`,
       })
-      .from(shopRequestMessages)
-      .groupBy(shopRequestMessages.requestId);
+      .from(marketplaceRequestMessages)
+      .groupBy(marketplaceRequestMessages.requestId);
     const msgCountMap = new Map(msgCounts.map((m) => [m.requestId, m.count]));
 
     return rows.map((row) => ({
@@ -1521,7 +1521,7 @@ export const storage = {
     }));
   },
 
-  async updateShopRequest(
+  async updateMarketplaceRequest(
     id: number,
     data: Partial<{
       status: string;
@@ -1531,43 +1531,43 @@ export const storage = {
     }>
   ) {
     const [updated] = await db
-      .update(shopRequests)
+      .update(marketplaceRequests)
       .set({ ...data, updatedAt: new Date() })
-      .where(eq(shopRequests.id, id))
+      .where(eq(marketplaceRequests.id, id))
       .returning();
     return updated || null;
   },
 
-  async hasOtherAcceptedShopRequests(listingId: number, excludeRequestId: number): Promise<boolean> {
+  async hasOtherAcceptedMarketplaceRequests(listingId: number, excludeRequestId: number): Promise<boolean> {
     const rows = await db
-      .select({ id: shopRequests.id })
-      .from(shopRequests)
+      .select({ id: marketplaceRequests.id })
+      .from(marketplaceRequests)
       .where(
         and(
-          eq(shopRequests.listingId, listingId),
-          eq(shopRequests.status, "accepted"),
-          sql`${shopRequests.id} != ${excludeRequestId}`
+          eq(marketplaceRequests.listingId, listingId),
+          eq(marketplaceRequests.status, "accepted"),
+          sql`${marketplaceRequests.id} != ${excludeRequestId}`
         )
       )
       .limit(1);
     return rows.length > 0;
   },
 
-  async getShopRequestMessages(
+  async getMarketplaceRequestMessages(
     requestId: number,
     sellerId: number,
     buyerId: number | null
-  ): Promise<ShopRequestMessageWithSender[]> {
+  ): Promise<MarketplaceRequestMessageWithSender[]> {
     const rows = await db
       .select({
-        message: shopRequestMessages,
+        message: marketplaceRequestMessages,
         senderDisplayName: users.displayName,
         senderUsername: users.username,
       })
-      .from(shopRequestMessages)
-      .innerJoin(users, eq(shopRequestMessages.senderId, users.id))
-      .where(eq(shopRequestMessages.requestId, requestId))
-      .orderBy(shopRequestMessages.createdAt, shopRequestMessages.id);
+      .from(marketplaceRequestMessages)
+      .innerJoin(users, eq(marketplaceRequestMessages.senderId, users.id))
+      .where(eq(marketplaceRequestMessages.requestId, requestId))
+      .orderBy(marketplaceRequestMessages.createdAt, marketplaceRequestMessages.id);
 
     return rows.map((row) => ({
       ...row.message,
@@ -1582,14 +1582,14 @@ export const storage = {
     }));
   },
 
-  async createShopRequestMessage(data: {
+  async createMarketplaceRequestMessage(data: {
     requestId: number;
     senderId: number;
     body: string;
     messageType?: string;
   }) {
     const [created] = await db
-      .insert(shopRequestMessages)
+      .insert(marketplaceRequestMessages)
       .values({
         requestId: data.requestId,
         senderId: data.senderId,

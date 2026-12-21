@@ -1,4 +1,4 @@
-import { Switch, Route } from "wouter";
+import { Switch, Route, Redirect } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
@@ -18,7 +18,7 @@ import AdminPage from "@/pages/admin";
 import SearchPage from "@/pages/search";
 import MembershipPage from "@/pages/membership";
 import AdminEnrollPage from "@/pages/admin-enroll";
-import ShopPage from "@/pages/shop";
+import MarketplacePage from "@/pages/marketplace";
 
 function Router() {
   return (
@@ -42,7 +42,10 @@ function Router() {
         <Route path="/user/:id" component={PublicProfilePage} />
         <Route path="/admin" component={AdminPage} />
         <Route path="/search" component={SearchPage} />
-        <Route path="/shop" component={ShopPage} />
+        <Route path="/marketplace" component={MarketplacePage} />
+        <Route path="/shop/*?">
+          <Redirect to="/marketplace" replace />
+        </Route>
         <Route path="/membership" component={MembershipPage} />
         <Route path="/admin/enroll" component={AdminEnrollPage} />
         <Route component={NotFound} />

@@ -41,6 +41,7 @@ A community website for the Concho Valley Disc Golf Association based in San Ang
 - Public profile pages (/user/:id) - shows display name, profile picture, UDisc username, PDGA number (linked to pdga.com), PDGA rating, member since date; private profiles show lock icon and no info
 - Profile pictures displayed as avatars in forum threads and comments (clickable to view public profile)
 - Membership application form (/membership) - public form collecting name, email, phone, UDisc username, and optional message; submissions stored in DB and reviewable by admins at GET /api/admin/membership; CTA banners on home and club pages
+- Community Marketplace (/marketplace) — member listings with Buy Now, offers, and buyer–seller messaging. Legacy /shop URLs redirect to /marketplace. PostgreSQL tables remain shop_listings, shop_requests, and shop_request_messages.
 - Site-wide search
 - Admin panel (announcements, club management, history, user management with role dropdown, leagues, scrape health, kanban board)
 - Hit counter footer
@@ -48,4 +49,4 @@ A community website for the Concho Valley Disc Golf Association based in San Ang
 - Early 2000s retro styling
 
 ## Database Tables
-users (includes pdga_number, pdga_rating columns), forum_threads, forum_comments, forum_reactions, forum_poll_options, forum_poll_votes, announcements, club_officers (with optional user_id FK to users for profile linking), club_sponsors, club_info, history_events, leagues, league_events (directly associated with leagues via league_id FK), league_players, league_results, scrape_log, hit_counter, transaction_categories, transactions, kanban_buckets, kanban_items, kanban_item_assignees, kanban_subtasks, membership_applications
+users (includes pdga_number, pdga_rating columns), forum_threads, forum_comments, forum_reactions, forum_poll_options, forum_poll_votes, announcements, club_officers (with optional user_id FK to users for profile linking), club_sponsors, club_info, history_events, leagues, league_events (directly associated with leagues via league_id FK), league_players, league_results, scrape_log, hit_counter, transaction_categories, transactions, kanban_buckets, kanban_items, kanban_item_assignees, kanban_subtasks, membership_applications, shop_listings, shop_requests, shop_request_messages

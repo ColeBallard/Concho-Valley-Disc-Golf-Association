@@ -12,7 +12,7 @@ const allNavItems = [
   { label: "Club Info", path: "/club" },
   { label: "Events", path: "/league" },
   { label: "Forums", path: "/forums" },
-  { label: "Shop", path: "/shop" },
+  { label: "Marketplace", path: "/marketplace" },
   { label: "History", path: "/history" },
   { label: "Membership", path: "/membership", memberOnly: false },
 ];
