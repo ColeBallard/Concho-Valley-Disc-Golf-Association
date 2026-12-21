@@ -1271,7 +1271,7 @@ function MembershipAdmin() {
                   data-testid={`membership-app-${app.id}`}
                 >
                   <div className="min-w-0 flex-1 space-y-0.5">
-                    <div className="text-sm font-medium">{app.name}</div>
+                    <div className="text-sm font-medium">{app.fullName}</div>
                     <div className="text-xs text-muted-foreground">{app.email}</div>
                     <div className="flex items-center gap-2 flex-wrap">
                       <Badge variant="outline" className="text-[10px]">
@@ -1298,7 +1298,7 @@ function MembershipAdmin() {
                       id={`dues-app-${app.id}`}
                       checked={!!app.duesPaid}
                       disabled={!!app.duesPaid}
-                      onCheckedChange={() => setPendingDues({ appId: app.id, username: app.name })}
+                      onCheckedChange={() => setPendingDues({ appId: app.id, username: app.fullName })}
                       data-testid={`checkbox-dues-${app.id}`}
                     />
                     <label
@@ -1834,7 +1834,7 @@ function TransactionCategoriesAdmin() {
     },
     onSuccess: (data, variables) => {
       if (data.conflict) {
-        setDeleteCount(data.count);
+        setDeleteCount(data.count ?? 0);
         setDeleteDialogOpen(true);
         setTransferToName("");
       } else {
@@ -2784,6 +2784,7 @@ function KanbanAdmin() {
         description: null,
         dueDate: null,
         sortOrder: 0,
+        createdAt: null,
         assignees: [],
         subtasks: [],
         labels: [],

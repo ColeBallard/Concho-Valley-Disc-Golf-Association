@@ -1,30 +1,59 @@
-// Uses Replit Resend connector (connection: conn_resend_01KTVWE70MG25SKSZVBGABGTGZ)
-// The SDK handles identity, token refresh, and auth headers automatically.
+// Email delivery:
+// - On Replit, uses the Resend connector via @replit/connectors-sdk
+//   (connection: conn_resend_01KTVWE70MG25SKSZVBGABGTGZ). The SDK handles
+//   identity, token refresh, and auth headers automatically.
+// - Outside Replit, uses RESEND_API_KEY against the Resend HTTP API.
+// - If neither is available, sending is skipped and a warning is logged.
 import { ReplitConnectors } from "@replit/connectors-sdk";
 
-const FROM_ADDRESS = "CVDGA <noreply@cvdga.com>";
+const DEFAULT_FROM_ADDRESS = "CVDGA <noreply@cvdga.com>";
 
-export function isEmailConfigured(): boolean {
-  return true;
-}
-
-async function sendEmail(opts: {
+type EmailPayload = {
   to: string;
   subject: string;
   text: string;
   html: string;
-}) {
+};
+
+function getFromAddress(): string {
+  const from = process.env.EMAIL_FROM?.trim();
+  return from || DEFAULT_FROM_ADDRESS;
+}
+
+function isRunningOnReplit(): boolean {
+  return Boolean(
+    process.env.REPL_ID ||
+      process.env.REPLIT_DEPLOYMENT ||
+      process.env.REPL_SLUG ||
+      process.env.REPLIT_DEV_DOMAIN,
+  );
+}
+
+function getResendApiKey(): string | undefined {
+  const key = process.env.RESEND_API_KEY?.trim();
+  return key || undefined;
+}
+
+export function isEmailConfigured(): boolean {
+  return isRunningOnReplit() || Boolean(getResendApiKey());
+}
+
+function emailRequestBody(opts: EmailPayload) {
+  return JSON.stringify({
+    from: getFromAddress(),
+    to: [opts.to],
+    subject: opts.subject,
+    text: opts.text,
+    html: opts.html,
+  });
+}
+
+async function sendViaReplitConnector(opts: EmailPayload) {
   const connectors = new ReplitConnectors();
   const response = await connectors.proxy("resend", "/emails", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      from: FROM_ADDRESS,
-      to: [opts.to],
-      subject: opts.subject,
-      text: opts.text,
-      html: opts.html,
-    }),
+    body: emailRequestBody(opts),
   });
 
   if (!response.ok) {
@@ -32,6 +61,45 @@ async function sendEmail(opts: {
     throw new Error(`Resend API error ${response.status}: ${body}`);
   }
   return response.json();
+}
+
+async function sendViaResendApi(opts: EmailPayload) {
+  const apiKey = getResendApiKey();
+  if (!apiKey) {
+    throw new Error("RESEND_API_KEY is not set");
+  }
+
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: emailRequestBody(opts),
+  });
+
+  if (!response.ok) {
+    const body = await response.text();
+    throw new Error(`Resend API error ${response.status}: ${body}`);
+  }
+  return response.json();
+}
+
+async function sendEmail(opts: EmailPayload) {
+  if (isRunningOnReplit()) {
+    return sendViaReplitConnector(opts);
+  }
+
+  if (getResendApiKey()) {
+    return sendViaResendApi(opts);
+  }
+
+  console.warn(
+    `[email] Skipping "${opts.subject}" to ${opts.to}: email is not configured. ` +
+      "Set RESEND_API_KEY (and optionally EMAIL_FROM) when self-hosting, " +
+      "or run on Replit with the Resend connector.",
+  );
+  return { skipped: true };
 }
 
 export async function sendMembershipConfirmation(opts: {
