@@ -120,9 +120,9 @@ async function runPreDeployMigrations() {
         "seller_id" integer NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
         "title" text NOT NULL,
         "description" text NOT NULL,
-        "price_cents" integer NOT NULL,
+        "price_cents" integer,
         "category" text NOT NULL,
-        "condition" text NOT NULL,
+        "condition" text,
         "status" text DEFAULT 'available' NOT NULL,
         "disc_brand" text,
         "disc_mold_plastic" text,
@@ -154,6 +154,8 @@ async function runPreDeployMigrations() {
       ALTER TABLE "shop_listings" ADD COLUMN IF NOT EXISTS "paypal_handle" text;
       ALTER TABLE "shop_listings" ADD COLUMN IF NOT EXISTS "accepts_zelle" boolean DEFAULT false NOT NULL;
       ALTER TABLE "shop_listings" ADD COLUMN IF NOT EXISTS "zelle_info" text;
+      ALTER TABLE "shop_listings" ALTER COLUMN "price_cents" DROP NOT NULL;
+      ALTER TABLE "shop_listings" ALTER COLUMN "condition" DROP NOT NULL;
 
       CREATE TABLE IF NOT EXISTS "shop_requests" (
         "id" serial PRIMARY KEY NOT NULL,

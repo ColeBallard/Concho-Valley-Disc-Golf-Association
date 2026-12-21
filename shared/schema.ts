@@ -507,9 +507,9 @@ export const shopListings = pgTable("shop_listings", {
   sellerId: integer("seller_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   title: text("title").notNull(),
   description: text("description").notNull(),
-  priceCents: integer("price_cents").notNull(),
+  priceCents: integer("price_cents"),
   category: text("category").notNull(),
-  condition: text("condition").notNull(),
+  condition: text("condition"),
   status: text("status").notNull().default("available"),
   discBrand: text("disc_brand"),
   discMoldPlastic: text("disc_mold_plastic"),
@@ -582,9 +582,15 @@ const imageUrlSchema = z
 const shopListingBaseSchema = z.object({
   title: z.string().trim().min(2, "Title must be at least 2 characters").max(120, "Title must be under 120 characters"),
   description: z.string().trim().min(5, "Description must be at least 5 characters").max(2000, "Description must be under 2000 characters"),
-  priceCents: z.number().int("Price must be a valid amount").min(0, "Price cannot be negative").max(1000000, "Price is too high"),
+  priceCents: z
+    .number()
+    .int("Price must be a valid amount")
+    .min(0, "Price cannot be negative")
+    .max(1000000, "Price is too high")
+    .nullable()
+    .optional(),
   category: z.enum(SHOP_CATEGORIES),
-  condition: z.enum(SHOP_CONDITIONS),
+  condition: z.enum(SHOP_CONDITIONS).nullable().optional(),
   status: z.enum(SHOP_STATUSES).optional(),
   discBrand: z.string().trim().max(80).optional().nullable(),
   discMoldPlastic: z.string().trim().max(100).optional().nullable(),
@@ -694,7 +700,7 @@ export type ShopListingWithSeller = ShopListing & {
 
 export type ShopRequestWithListing = ShopRequest & {
   listingTitle: string;
-  listingPriceCents: number;
+  listingPriceCents: number | null;
   listingImageUrl: string | null;
   listingStatus: string;
   listingPickupLocation: string | null;

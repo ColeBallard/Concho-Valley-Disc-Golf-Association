@@ -1315,9 +1315,9 @@ export const storage = {
     sellerId: number;
     title: string;
     description: string;
-    priceCents: number;
+    priceCents: number | null;
     category: string;
-    condition: string;
+    condition: string | null;
     discBrand?: string | null;
     discMoldPlastic?: string | null;
     discWeightGrams?: number | null;

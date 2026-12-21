@@ -80,6 +80,23 @@ async function runMigrations() {
           RAISE NOTICE 'Added is_team_event column';
         END IF;
 
+        -- Relax shop listing price/condition so they can be omitted
+        IF EXISTS (
+          SELECT FROM information_schema.columns
+          WHERE table_name = 'shop_listings' AND column_name = 'price_cents' AND is_nullable = 'NO'
+        ) THEN
+          ALTER TABLE "shop_listings" ALTER COLUMN "price_cents" DROP NOT NULL;
+          RAISE NOTICE 'Dropped NOT NULL on shop_listings.price_cents';
+        END IF;
+
+        IF EXISTS (
+          SELECT FROM information_schema.columns
+          WHERE table_name = 'shop_listings' AND column_name = 'condition' AND is_nullable = 'NO'
+        ) THEN
+          ALTER TABLE "shop_listings" ALTER COLUMN "condition" DROP NOT NULL;
+          RAISE NOTICE 'Dropped NOT NULL on shop_listings.condition';
+        END IF;
+
       END $$;
     `);
 
