@@ -26,6 +26,19 @@ if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
 }
 
+function compareListingPrices(
+  a: number | null | undefined,
+  b: number | null | undefined,
+  direction: "asc" | "desc",
+): number {
+  const aMissing = a == null;
+  const bMissing = b == null;
+  if (aMissing && bMissing) return 0;
+  if (aMissing) return 1;
+  if (bMissing) return -1;
+  return direction === "asc" ? a - b : b - a;
+}
+
 const upload = multer({
   storage: multer.diskStorage({
     destination: (_req, _file, cb) => cb(null, uploadsDir),
@@ -1696,10 +1709,8 @@ export async function registerRoutes(
             (l.pickupLocation && l.pickupLocation.toLowerCase().includes(q))
         );
       }
-      if (sort === "price_asc") {
-        listings.sort((a, b) => a.priceCents - b.priceCents);
-      } else if (sort === "price_desc") {
-        listings.sort((a, b) => b.priceCents - a.priceCents);
+      if (sort === "price_asc" || sort === "price_desc") {
+        listings.sort((a, b) => compareListingPrices(a.priceCents, b.priceCents, sort === "price_asc" ? "asc" : "desc"));
       }
 
       res.json(listings);
@@ -1745,13 +1756,14 @@ export async function registerRoutes(
         return res.status(400).json({ message: parsed.error.errors[0]?.message || "Invalid listing data" });
       }
       const data = parsed.data;
+      const priceCents = data.priceCents ?? null;
       const created = await storage.createShopListing({
         sellerId: user.id,
         title: data.title,
         description: data.description,
-        priceCents: data.priceCents,
+        priceCents,
         category: data.category,
-        condition: data.condition,
+        condition: data.condition ?? null,
         discBrand: data.discBrand || null,
         discMoldPlastic: data.discMoldPlastic || null,
         discWeightGrams: data.discWeightGrams ?? null,
@@ -1760,7 +1772,7 @@ export async function registerRoutes(
         pickupLocation: data.allowPickup ? (data.pickupLocation || null) : null,
         allowShipping: data.allowShipping,
         shippingCostCents: data.allowShipping ? (data.shippingCostCents ?? null) : null,
-        acceptsOffers: data.acceptsOffers,
+        acceptsOffers: priceCents == null ? true : data.acceptsOffers,
         acceptsInPerson: data.acceptsInPerson,
         acceptsVenmo: data.acceptsVenmo,
         venmoHandle: data.acceptsVenmo ? (data.venmoHandle || null) : null,
@@ -1835,6 +1847,9 @@ export async function registerRoutes(
         data.pickupLocation !== undefined ? data.pickupLocation : existing.pickupLocation;
       const nextShippingCostCents =
         data.shippingCostCents !== undefined ? data.shippingCostCents : existing.shippingCostCents;
+      const nextPriceCents = data.priceCents !== undefined ? data.priceCents : existing.priceCents;
+      const nextAcceptsOffers =
+        nextPriceCents == null ? true : (data.acceptsOffers !== undefined ? data.acceptsOffers : existing.acceptsOffers);
 
       await storage.updateShopListing(id, {
         ...(data.title !== undefined && { title: data.title }),
@@ -1847,7 +1862,7 @@ export async function registerRoutes(
         ...(data.discMoldPlastic !== undefined && { discMoldPlastic: data.discMoldPlastic || null }),
         ...(data.discWeightGrams !== undefined && { discWeightGrams: data.discWeightGrams ?? null }),
         ...(data.imageUrl !== undefined && { imageUrl: data.imageUrl || null }),
-        ...(data.acceptsOffers !== undefined && { acceptsOffers: data.acceptsOffers }),
+        acceptsOffers: nextAcceptsOffers,
         allowPickup: nextAllowPickup,
         pickupLocation: nextAllowPickup ? (nextPickupLocation || null) : null,
         allowShipping: nextAllowShipping,
@@ -1925,6 +1940,9 @@ export async function registerRoutes(
       }
       const data = parsed.data;
 
+      if (listing.priceCents == null && data.requestType !== "offer") {
+        return res.status(400).json({ message: "This listing has no set price. Please make an offer." });
+      }
       if (data.requestType === "offer" && !listing.acceptsOffers) {
         return res.status(400).json({ message: "This listing is firm at asking price and does not accept offers" });
       }
@@ -1950,7 +1968,7 @@ export async function registerRoutes(
       }
 
       const offerAmountCents =
-        data.requestType === "offer" ? data.offerAmountCents! : listing.priceCents;
+        data.requestType === "offer" ? data.offerAmountCents! : listing.priceCents!;
       const shippingCostCents =
         data.fulfillmentMethod === "shipping" ? (listing.shippingCostCents ?? 0) : 0;
 

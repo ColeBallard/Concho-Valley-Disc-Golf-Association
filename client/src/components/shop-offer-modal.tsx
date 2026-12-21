@@ -41,6 +41,11 @@ export function formatCents(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`;
 }
 
+export function formatListingPrice(cents: number | null | undefined): string {
+  if (cents == null) return "Make an offer";
+  return formatCents(cents);
+}
+
 export function paymentMethodLabel(method: string): string {
   switch (method) {
     case "in_person":
@@ -272,7 +277,7 @@ export function ShopOfferModal({
                 Asking
               </div>
               <div className="font-semibold text-sm mt-0.5">
-                {formatCents(request.listingPriceCents)}
+                {formatListingPrice(request.listingPriceCents)}
               </div>
             </div>
             <div>
@@ -608,7 +613,7 @@ export function ShopOfferModal({
                         id="counter-note"
                         value={counterNote}
                         onChange={(e) => setCounterNote(e.target.value)}
-                        placeholder="Meet in the middle?"
+                        placeholder="Add a note (optional)"
                         data-testid="input-counter-note"
                       />
                       <Button
@@ -727,7 +732,7 @@ export function ShopOfferModal({
               <Input
                 value={chatBody}
                 onChange={(e) => setChatBody(e.target.value)}
-                placeholder="Write a message..."
+                placeholder="Write a message"
                 className="text-xs h-9"
                 data-testid="input-offer-message"
               />

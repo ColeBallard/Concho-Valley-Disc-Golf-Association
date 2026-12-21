@@ -19,6 +19,7 @@ import {
 import {
   ShopOfferModal,
   formatCents,
+  formatListingPrice,
   paymentMethodLabel,
   requestStatusBadge,
   buildVenmoUrl,
@@ -115,6 +116,19 @@ function shippingLabel(shippingCostCents: number | null): string {
   return "Ships";
 }
 
+function compareListingPrices(
+  a: number | null | undefined,
+  b: number | null | undefined,
+  direction: "asc" | "desc",
+): number {
+  const aMissing = a == null;
+  const bMissing = b == null;
+  if (aMissing && bMissing) return 0;
+  if (aMissing) return 1;
+  if (bMissing) return -1;
+  return direction === "asc" ? a - b : b - a;
+}
+
 function CategoryIcon({ category, className = "w-8 h-8" }: { category: string; className?: string }) {
   switch (category) {
     case "Discs":
@@ -175,7 +189,7 @@ interface ListingFormState {
   description: string;
   priceDollars: string;
   category: ShopCategory;
-  condition: ShopCondition;
+  condition: ShopCondition | "";
   discBrand: string;
   discMoldPlastic: string;
   discWeightGrams: string;
@@ -201,13 +215,13 @@ const defaultListingForm: ListingFormState = {
   description: "",
   priceDollars: "",
   category: "Discs",
-  condition: "Like New",
+  condition: "",
   discBrand: "",
   discMoldPlastic: "",
   discWeightGrams: "",
   imageUrl: "",
   allowPickup: true,
-  pickupLocation: "Weekly league / San Angelo",
+  pickupLocation: "",
   allowShipping: false,
   shippingCostDollars: "",
   acceptsOffers: true,
@@ -226,9 +240,9 @@ function listingToFormState(listing: ShopListingWithSeller): ListingFormState {
   return {
     title: listing.title,
     description: listing.description,
-    priceDollars: (listing.priceCents / 100).toFixed(2),
+    priceDollars: listing.priceCents != null ? (listing.priceCents / 100).toFixed(2) : "",
     category: listing.category as ShopCategory,
-    condition: listing.condition as ShopCondition,
+    condition: (listing.condition as ShopCondition) || "",
     discBrand: listing.discBrand || "",
     discMoldPlastic: listing.discMoldPlastic || "",
     discWeightGrams: listing.discWeightGrams ? String(listing.discWeightGrams) : "",
@@ -342,8 +356,10 @@ export default function ShopPage() {
   useEffect(() => {
     if (selectedListing) {
       setShowOfferForm(false);
-      setReqType("buy_now");
-      setReqOfferDollars((selectedListing.priceCents / 100).toFixed(2));
+      setReqType(selectedListing.priceCents == null ? "offer" : "buy_now");
+      setReqOfferDollars(
+        selectedListing.priceCents != null ? (selectedListing.priceCents / 100).toFixed(2) : "",
+      );
       setReqFulfillment(selectedListing.allowPickup ? "pickup" : "shipping");
       setReqBuyerName(user?.displayName || user?.username || "");
       setReqShippingName(user?.displayName || user?.username || "");
@@ -396,10 +412,10 @@ export default function ShopPage() {
       );
     }
 
-    if (sortBy === "price_asc") {
-      result.sort((a, b) => a.priceCents - b.priceCents);
-    } else if (sortBy === "price_desc") {
-      result.sort((a, b) => b.priceCents - a.priceCents);
+    if (sortBy === "price_asc" || sortBy === "price_desc") {
+      result.sort((a, b) =>
+        compareListingPrices(a.priceCents, b.priceCents, sortBy === "price_asc" ? "asc" : "desc"),
+      );
     } else {
       result.sort(
         (a, b) =>
@@ -553,9 +569,10 @@ export default function ShopPage() {
 
   const handleSubmitListing = (e: React.FormEvent) => {
     e.preventDefault();
-    const parsedPrice = parseFloat(formState.priceDollars);
-    if (isNaN(parsedPrice) || parsedPrice < 0) {
-      toast({ title: "Invalid price", description: "Enter a valid price in dollars.", variant: "destructive" });
+    const priceBlank = formState.priceDollars.trim() === "";
+    const parsedPrice = priceBlank ? null : parseFloat(formState.priceDollars);
+    if (!priceBlank && (parsedPrice == null || isNaN(parsedPrice) || parsedPrice < 0)) {
+      toast({ title: "Invalid price", description: "Enter a valid price in dollars, or leave it blank for offers.", variant: "destructive" });
       return;
     }
     if (!formState.allowPickup && !formState.allowShipping) {
@@ -613,9 +630,9 @@ export default function ShopPage() {
     const payload = {
       title: formState.title.trim(),
       description: formState.description.trim(),
-      priceCents: Math.round(parsedPrice * 100),
+      priceCents: parsedPrice == null ? null : Math.round(parsedPrice * 100),
       category: formState.category,
-      condition: formState.condition,
+      condition: formState.condition || null,
       discBrand: formState.discBrand.trim() || null,
       discMoldPlastic: formState.discMoldPlastic.trim() || null,
       discWeightGrams: weightVal,
@@ -624,7 +641,7 @@ export default function ShopPage() {
       pickupLocation: formState.allowPickup ? (formState.pickupLocation.trim() || null) : null,
       allowShipping: formState.allowShipping,
       shippingCostCents: formState.allowShipping ? shippingCostCents : null,
-      acceptsOffers: formState.acceptsOffers,
+      acceptsOffers: parsedPrice == null ? true : formState.acceptsOffers,
       acceptsInPerson: formState.acceptsInPerson,
       acceptsVenmo: formState.acceptsVenmo,
       venmoHandle: formState.acceptsVenmo ? formState.venmoHandle.trim() : null,
@@ -647,7 +664,16 @@ export default function ShopPage() {
     e.preventDefault();
     if (!selectedListing) return;
 
-    let offerAmountCents = selectedListing.priceCents;
+    if (selectedListing.priceCents == null && reqType !== "offer") {
+      toast({
+        title: "Offer required",
+        description: "This listing has no set price. Please make an offer.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    let offerAmountCents = selectedListing.priceCents ?? 0;
     if (reqType === "offer") {
       const parsed = parseFloat(reqOfferDollars);
       if (isNaN(parsed) || parsed < 0) {
@@ -765,7 +791,7 @@ export default function ShopPage() {
                 <div className="relative sm:col-span-2 lg:col-span-2">
                   <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                   <Input
-                    placeholder="Search gear..."
+                    placeholder="Search listings"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     className="pl-9"
@@ -910,7 +936,7 @@ export default function ShopPage() {
                         className="absolute bottom-2.5 right-2.5 bg-background/95 backdrop-blur-sm border border-border rounded-md px-2.5 py-0.5 font-bold text-sm text-primary shadow-sm"
                         data-testid={`text-price-${listing.id}`}
                       >
-                        {formatCents(listing.priceCents)}
+                        {formatListingPrice(listing.priceCents)}
                       </div>
                     </div>
 
@@ -928,9 +954,11 @@ export default function ShopPage() {
                         <Badge variant="secondary" className="text-[10px]">
                           {listing.category}
                         </Badge>
-                        <Badge variant="outline" className="text-[10px]">
-                          {listing.condition}
-                        </Badge>
+                        {listing.condition && (
+                          <Badge variant="outline" className="text-[10px]">
+                            {listing.condition}
+                          </Badge>
+                        )}
                         {listing.allowShipping && (
                           <Badge variant="outline" className="text-[10px] border-primary/40 text-primary">
                             <Truck className="w-2.5 h-2.5 mr-1" />
@@ -1100,12 +1128,16 @@ export default function ShopPage() {
                             )}
                           </div>
                           <div className="text-sm font-bold text-primary">
-                            {formatCents(listing.priceCents)}
+                            {formatListingPrice(listing.priceCents)}
                           </div>
                           <div className="text-xs text-muted-foreground flex flex-wrap gap-2">
                             <span>{listing.category}</span>
-                            <span>·</span>
-                            <span>{listing.condition}</span>
+                            {listing.condition && (
+                              <>
+                                <span>·</span>
+                                <span>{listing.condition}</span>
+                              </>
+                            )}
                             {listing.allowShipping && (
                               <>
                                 <span>·</span>
@@ -1393,9 +1425,11 @@ export default function ShopPage() {
                 <Badge variant="secondary" className="text-xs">
                   {selectedListing.category}
                 </Badge>
-                <Badge variant="outline" className="text-xs">
-                  {selectedListing.condition}
-                </Badge>
+                {selectedListing.condition && (
+                  <Badge variant="outline" className="text-xs">
+                    {selectedListing.condition}
+                  </Badge>
+                )}
                 {selectedListing.acceptsOffers && (
                   <Badge variant="outline" className="text-xs border-primary/40 text-primary">
                     OBO
@@ -1407,7 +1441,7 @@ export default function ShopPage() {
               </DialogTitle>
               <DialogDescription className="flex items-center justify-between flex-wrap gap-2">
                 <span className="text-xl font-bold text-primary">
-                  {formatCents(selectedListing.priceCents)}
+                  {formatListingPrice(selectedListing.priceCents)}
                 </span>
                 <span className="text-xs text-muted-foreground">
                   Posted by <strong className="text-foreground">{selectedListing.sellerName}</strong>
@@ -1708,7 +1742,9 @@ export default function ShopPage() {
                   ) : !isAuthenticated ? (
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-primary/5 border border-primary/20 rounded-md p-3.5">
                       <div className="text-xs text-muted-foreground">
-                        Log in to buy or make an offer.
+                        {selectedListing.priceCents == null
+                          ? "Log in to make an offer."
+                          : "Log in to buy or make an offer."}
                       </div>
                       <Link href="/login">
                         <Button size="sm" data-testid="button-login-to-buy">
@@ -1719,12 +1755,13 @@ export default function ShopPage() {
                   ) : !showOfferForm ? (
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-primary/5 border border-primary/20 rounded-md p-3.5">
                       <div className="text-xs text-muted-foreground">
-                        Direct P2P purchase with {selectedListing.sellerName}.
+                        {selectedListing.priceCents == null
+                          ? `This listing has no set price. Make an offer to ${selectedListing.sellerName}.`
+                          : `Direct P2P purchase with ${selectedListing.sellerName}.`}
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
-                        {selectedListing.acceptsOffers && (
+                        {selectedListing.priceCents == null ? (
                           <Button
-                            variant="outline"
                             onClick={() => {
                               setReqType("offer");
                               setShowOfferForm(true);
@@ -1732,19 +1769,35 @@ export default function ShopPage() {
                             data-testid="button-open-make-offer"
                           >
                             <ArrowLeftRight className="w-4 h-4 mr-1.5" />
-                            Make offer
+                            Make an Offer
                           </Button>
+                        ) : (
+                          <>
+                            {selectedListing.acceptsOffers && (
+                              <Button
+                                variant="outline"
+                                onClick={() => {
+                                  setReqType("offer");
+                                  setShowOfferForm(true);
+                                }}
+                                data-testid="button-open-make-offer"
+                              >
+                                <ArrowLeftRight className="w-4 h-4 mr-1.5" />
+                                Make offer
+                              </Button>
+                            )}
+                            <Button
+                              onClick={() => {
+                                setReqType("buy_now");
+                                setShowOfferForm(true);
+                              }}
+                              data-testid="button-open-buy-now"
+                            >
+                              <Handshake className="w-4 h-4 mr-1.5" />
+                              Buy ({formatCents(selectedListing.priceCents)})
+                            </Button>
+                          </>
                         )}
-                        <Button
-                          onClick={() => {
-                            setReqType("buy_now");
-                            setShowOfferForm(true);
-                          }}
-                          data-testid="button-open-buy-now"
-                        >
-                          <Handshake className="w-4 h-4 mr-1.5" />
-                          Buy ({formatCents(selectedListing.priceCents)})
-                        </Button>
                       </div>
                     </div>
                   ) : (
@@ -1755,7 +1808,7 @@ export default function ShopPage() {
                     >
                       <div className="flex items-center justify-between">
                         <h4 className="font-semibold text-sm">
-                          {reqType === "offer" ? "Make an offer" : "Buy now"}
+                          {reqType === "offer" ? "Make an Offer" : "Buy now"}
                         </h4>
                         <Button
                           type="button"
@@ -1767,7 +1820,7 @@ export default function ShopPage() {
                         </Button>
                       </div>
 
-                      {selectedListing.acceptsOffers && (
+                      {selectedListing.priceCents != null && selectedListing.acceptsOffers && (
                         <div className="grid grid-cols-2 gap-2">
                           <Button
                             type="button"
@@ -1790,6 +1843,12 @@ export default function ShopPage() {
                         </div>
                       )}
 
+                      {selectedListing.priceCents == null && (
+                        <p className="text-xs text-muted-foreground">
+                          This listing has no set price. Enter your offer amount below.
+                        </p>
+                      )}
+
                       {reqType === "offer" && (
                         <div className="space-y-1.5">
                           <Label htmlFor="req-offer-amount">Offer ($) *</Label>
@@ -1800,7 +1859,7 @@ export default function ShopPage() {
                             min="0"
                             value={reqOfferDollars}
                             onChange={(e) => setReqOfferDollars(e.target.value)}
-                            placeholder="15.00"
+                            placeholder="0.00"
                             required
                             data-testid="input-req-offer-amount"
                           />
@@ -1851,7 +1910,7 @@ export default function ShopPage() {
                               id="req-ship-name"
                               value={reqShippingName}
                               onChange={(e) => setReqShippingName(e.target.value)}
-                              placeholder="Recipient name"
+                              placeholder="Full name"
                               required
                               data-testid="input-shipping-name"
                             />
@@ -1864,7 +1923,7 @@ export default function ShopPage() {
                               id="req-ship-addr"
                               value={reqShippingAddress}
                               onChange={(e) => setReqShippingAddress(e.target.value)}
-                              placeholder="Street, City, State, ZIP"
+                              placeholder="Street address, city, state, ZIP"
                               rows={2}
                               required
                               data-testid="input-shipping-address"
@@ -1940,7 +1999,7 @@ export default function ShopPage() {
                           id="req-phone"
                           value={reqBuyerPhone}
                           onChange={(e) => setReqBuyerPhone(e.target.value)}
-                          placeholder="325-555-0199"
+                          placeholder="Phone number"
                           data-testid="input-req-phone"
                         />
                       </div>
@@ -1951,7 +2010,7 @@ export default function ShopPage() {
                           id="req-message"
                           value={reqMessage}
                           onChange={(e) => setReqMessage(e.target.value)}
-                          placeholder="Pickup time, questions, etc."
+                          placeholder="Add a note (optional)"
                           rows={2}
                           data-testid="input-req-message"
                         />
@@ -2001,15 +2060,15 @@ export default function ShopPage() {
                 id="listing-title"
                 value={formState.title}
                 onChange={(e) => setFormState((p) => ({ ...p, title: e.target.value }))}
-                placeholder="Innova Star Wraith 172g"
+                placeholder="Item title"
                 required
                 data-testid="input-listing-title"
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="listing-price">Price ($) *</Label>
+                <Label htmlFor="listing-price">Price ($)</Label>
                 <Input
                   id="listing-price"
                   type="number"
@@ -2017,11 +2076,20 @@ export default function ShopPage() {
                   min="0"
                   max="10000"
                   value={formState.priceDollars}
-                  onChange={(e) => setFormState((p) => ({ ...p, priceDollars: e.target.value }))}
-                  placeholder="18.00"
-                  required
+                  onChange={(e) => {
+                    const priceDollars = e.target.value;
+                    setFormState((p) => ({
+                      ...p,
+                      priceDollars,
+                      acceptsOffers: priceDollars.trim() === "" ? true : p.acceptsOffers,
+                    }));
+                  }}
+                  placeholder="0.00"
                   data-testid="input-listing-price"
                 />
+                <p className="text-[11px] text-muted-foreground">
+                  Leave blank to let buyers make an offer.
+                </p>
               </div>
 
               <div className="space-y-1.5">
@@ -2042,31 +2110,38 @@ export default function ShopPage() {
                   </SelectContent>
                 </Select>
               </div>
+            </div>
 
-              <div className="space-y-1.5">
-                <Label htmlFor="listing-condition">Condition *</Label>
-                <Select
-                  value={formState.condition}
-                  onValueChange={(v) => setFormState((p) => ({ ...p, condition: v as ShopCondition }))}
-                >
-                  <SelectTrigger id="listing-condition" data-testid="select-listing-condition">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {SHOP_CONDITIONS.map((cond) => (
-                      <SelectItem key={cond} value={cond}>
-                        {cond}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="listing-condition">Condition</Label>
+              <Select
+                value={formState.condition || undefined}
+                onValueChange={(v) =>
+                  setFormState((p) => ({
+                    ...p,
+                    condition: v === "__none__" ? "" : (v as ShopCondition),
+                  }))
+                }
+              >
+                <SelectTrigger id="listing-condition" data-testid="select-listing-condition">
+                  <SelectValue placeholder="Select condition (optional)" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">Not specified</SelectItem>
+                  {SHOP_CONDITIONS.map((cond) => (
+                    <SelectItem key={cond} value={cond}>
+                      {cond}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             <div className="flex items-center space-x-2">
               <Checkbox
                 id="accepts-offers"
-                checked={formState.acceptsOffers}
+                checked={formState.priceDollars.trim() === "" ? true : formState.acceptsOffers}
+                disabled={formState.priceDollars.trim() === ""}
                 onCheckedChange={(checked) =>
                   setFormState((p) => ({ ...p, acceptsOffers: !!checked }))
                 }
@@ -2076,6 +2151,11 @@ export default function ShopPage() {
                 Accept offers (OBO)
               </Label>
             </div>
+            {formState.priceDollars.trim() === "" && (
+              <p className="text-[11px] text-muted-foreground -mt-2">
+                Offers are required when no price is set.
+              </p>
+            )}
 
             {formState.category === "Discs" && (
               <div className="p-3 rounded-md border bg-muted/30 space-y-2.5">
@@ -2092,7 +2172,7 @@ export default function ShopPage() {
                       id="disc-brand"
                       value={formState.discBrand}
                       onChange={(e) => setFormState((p) => ({ ...p, discBrand: e.target.value }))}
-                      placeholder="Innova"
+                      placeholder="Brand"
                       data-testid="input-disc-brand"
                     />
                   </div>
@@ -2106,7 +2186,7 @@ export default function ShopPage() {
                       onChange={(e) =>
                         setFormState((p) => ({ ...p, discMoldPlastic: e.target.value }))
                       }
-                      placeholder="Buzzz (ESP)"
+                      placeholder="Mold and plastic"
                       data-testid="input-disc-mold"
                     />
                   </div>
@@ -2123,7 +2203,7 @@ export default function ShopPage() {
                       onChange={(e) =>
                         setFormState((p) => ({ ...p, discWeightGrams: e.target.value }))
                       }
-                      placeholder="175"
+                      placeholder="Weight in grams"
                       data-testid="input-disc-weight"
                     />
                   </div>
@@ -2137,7 +2217,7 @@ export default function ShopPage() {
                 id="listing-description"
                 value={formState.description}
                 onChange={(e) => setFormState((p) => ({ ...p, description: e.target.value }))}
-                placeholder="Condition, ink, flight notes..."
+                placeholder="Describe the item"
                 rows={3}
                 required
                 data-testid="input-listing-description"
@@ -2172,7 +2252,7 @@ export default function ShopPage() {
                 <Input
                   value={formState.imageUrl}
                   onChange={(e) => setFormState((p) => ({ ...p, imageUrl: e.target.value }))}
-                  placeholder="https://..."
+                  placeholder="Image URL"
                   data-testid="input-listing-image-url"
                 />
                 {formState.imageUrl && (
@@ -2217,7 +2297,7 @@ export default function ShopPage() {
                   <Input
                     value={formState.pickupLocation}
                     onChange={(e) => setFormState((p) => ({ ...p, pickupLocation: e.target.value }))}
-                    placeholder="League night, San Angelo, etc."
+                    placeholder="Pickup location"
                     className="ml-6 max-w-md"
                     data-testid="input-listing-pickup"
                   />
@@ -2247,7 +2327,7 @@ export default function ShopPage() {
                     onChange={(e) =>
                       setFormState((p) => ({ ...p, shippingCostDollars: e.target.value }))
                     }
-                    placeholder="Cost ($): 0 = free, blank = buyer pays"
+                    placeholder="Shipping cost in dollars"
                     className="ml-6 max-w-xs"
                     data-testid="input-shipping-cost"
                   />
@@ -2277,7 +2357,7 @@ export default function ShopPage() {
                   <Input
                     value={formState.venmoHandle}
                     onChange={(e) => setFormState((p) => ({ ...p, venmoHandle: e.target.value }))}
-                    placeholder="@handle"
+                    placeholder="Username"
                     className="ml-6 max-w-xs"
                     data-testid="input-venmo-handle"
                   />
@@ -2302,7 +2382,7 @@ export default function ShopPage() {
                   <Input
                     value={formState.cashAppTag}
                     onChange={(e) => setFormState((p) => ({ ...p, cashAppTag: e.target.value }))}
-                    placeholder="$cashtag"
+                    placeholder="Cashtag"
                     className="ml-6 max-w-xs"
                     data-testid="input-cashapp-tag"
                   />
@@ -2327,7 +2407,7 @@ export default function ShopPage() {
                   <Input
                     value={formState.paypalHandle}
                     onChange={(e) => setFormState((p) => ({ ...p, paypalHandle: e.target.value }))}
-                    placeholder="paypal.me/name or email"
+                    placeholder="PayPal link or email"
                     className="ml-6 max-w-xs"
                     data-testid="input-paypal-handle"
                   />
@@ -2352,7 +2432,7 @@ export default function ShopPage() {
                   <Input
                     value={formState.zelleInfo}
                     onChange={(e) => setFormState((p) => ({ ...p, zelleInfo: e.target.value }))}
-                    placeholder="Email or phone"
+                    placeholder="Email or phone number"
                     className="ml-6 max-w-xs"
                     data-testid="input-zelle-info"
                   />
