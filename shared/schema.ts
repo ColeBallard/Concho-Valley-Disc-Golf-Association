@@ -472,6 +472,12 @@ export const MARKETPLACE_CATEGORIES = [
   "Club Merch",
 ] as const;
 
+export const APPAREL_SIZES = ["XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL"] as const;
+
+export const CLUB_SHIRT_INVENTORY_SOURCE = "club_shirt_inventory" as const;
+
+export const MARKETPLACE_INVENTORY_SOURCES = [CLUB_SHIRT_INVENTORY_SOURCE] as const;
+
 export const MARKETPLACE_CONDITIONS = [
   "New",
   "Like New",
@@ -514,6 +520,9 @@ export const marketplaceListings = pgTable("shop_listings", {
   discBrand: text("disc_brand"),
   discMoldPlastic: text("disc_mold_plastic"),
   discWeightGrams: integer("disc_weight_grams"),
+  apparelSize: text("apparel_size"),
+  apparelMaterial: text("apparel_material"),
+  inventorySource: text("inventory_source"),
   imageUrl: text("image_url"),
   allowPickup: boolean("allow_pickup").notNull().default(true),
   pickupLocation: text("pickup_location"),
@@ -548,6 +557,8 @@ export const marketplaceRequests = pgTable("shop_requests", {
   shippingAddress: text("shipping_address"),
   paymentMethod: text("payment_method").notNull(),
   message: text("message"),
+  selectedSize: text("selected_size"),
+  selectedMaterial: text("selected_material"),
   lastOfferBy: text("last_offer_by").notNull().default("buyer"),
   counterNote: text("counter_note"),
   status: text("status").notNull().default("pending"),
@@ -595,6 +606,9 @@ const marketplaceListingBaseSchema = z.object({
   discBrand: z.string().trim().max(80).optional().nullable(),
   discMoldPlastic: z.string().trim().max(100).optional().nullable(),
   discWeightGrams: z.number().int().min(50, "Weight must be between 50g and 250g").max(250, "Weight must be between 50g and 250g").optional().nullable(),
+  apparelSize: z.string().trim().max(40, "Size must be under 40 characters").optional().nullable(),
+  apparelMaterial: z.string().trim().max(80, "Material must be under 80 characters").optional().nullable(),
+  inventorySource: z.enum(MARKETPLACE_INVENTORY_SOURCES).optional().nullable(),
   imageUrl: imageUrlSchema,
   allowPickup: z.boolean().default(true),
   pickupLocation: z.string().trim().max(200).optional().nullable(),
@@ -657,6 +671,8 @@ export const insertMarketplaceRequestSchema = z
     shippingAddress: z.string().trim().max(500).optional().nullable(),
     paymentMethod: z.enum(MARKETPLACE_PAYMENT_METHODS),
     message: z.string().trim().max(1000, "Message must be under 1000 characters").optional().nullable(),
+    selectedSize: z.string().trim().max(40, "Size must be under 40 characters").optional().nullable(),
+    selectedMaterial: z.string().trim().max(80, "Material must be under 80 characters").optional().nullable(),
   })
   .refine(
     (data) =>
@@ -678,6 +694,8 @@ export const insertMarketplaceRequestMessageSchema = z.object({
   body: z.string().trim().min(1, "Message cannot be empty").max(2000, "Message is too long"),
 });
 
+export type ApparelSize = (typeof APPAREL_SIZES)[number];
+export type MarketplaceInventorySource = (typeof MARKETPLACE_INVENTORY_SOURCES)[number];
 export type MarketplaceCategory = (typeof MARKETPLACE_CATEGORIES)[number];
 export type MarketplaceCondition = (typeof MARKETPLACE_CONDITIONS)[number];
 export type MarketplaceStatus = (typeof MARKETPLACE_STATUSES)[number];
@@ -696,6 +714,7 @@ export type MarketplaceListingWithSeller = MarketplaceListing & {
   sellerUsername: string;
   sellerProfilePicture: string | null;
   pendingRequestCount: number;
+  variantOptions?: ShirtInventoryItem[] | null;
 };
 
 export type MarketplaceRequestWithListing = MarketplaceRequest & {
@@ -703,6 +722,7 @@ export type MarketplaceRequestWithListing = MarketplaceRequest & {
   listingPriceCents: number | null;
   listingImageUrl: string | null;
   listingStatus: string;
+  listingInventorySource: string | null;
   listingPickupLocation: string | null;
   listingAllowPickup: boolean;
   listingAllowShipping: boolean;

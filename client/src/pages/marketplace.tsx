@@ -15,7 +15,19 @@ import {
   type MarketplaceRequestType,
   type MarketplaceListingWithSeller,
   type MarketplaceRequestWithListing,
+  type ShirtInventoryItem,
+  APPAREL_SIZES,
+  CLUB_SHIRT_INVENTORY_SOURCE,
 } from "@shared/schema";
+import {
+  ApparelSizeSelector,
+  InventoryStockSummary,
+  ListingApparelSummary,
+  MarketplaceVariantSelector,
+  formatApparelVariant,
+  inventoryTotalQuantity,
+  isClubShirtInventoryListing,
+} from "@/components/marketplace-variant-selector";
 import {
   MarketplaceOfferModal,
   formatCents,
@@ -33,6 +45,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -193,6 +206,10 @@ interface ListingFormState {
   discBrand: string;
   discMoldPlastic: string;
   discWeightGrams: string;
+  apparelSize: string;
+  apparelCustomSize: string;
+  apparelMaterial: string;
+  syncShirtInventory: boolean;
   imageUrl: string;
   allowPickup: boolean;
   pickupLocation: string;
@@ -219,6 +236,10 @@ const defaultListingForm: ListingFormState = {
   discBrand: "",
   discMoldPlastic: "",
   discWeightGrams: "",
+  apparelSize: "",
+  apparelCustomSize: "",
+  apparelMaterial: "",
+  syncShirtInventory: false,
   imageUrl: "",
   allowPickup: true,
   pickupLocation: "",
@@ -246,6 +267,17 @@ function listingToFormState(listing: MarketplaceListingWithSeller): ListingFormS
     discBrand: listing.discBrand || "",
     discMoldPlastic: listing.discMoldPlastic || "",
     discWeightGrams: listing.discWeightGrams ? String(listing.discWeightGrams) : "",
+    apparelSize: listing.apparelSize
+      ? (APPAREL_SIZES as readonly string[]).includes(listing.apparelSize)
+        ? listing.apparelSize
+        : "__custom__"
+      : "",
+    apparelCustomSize:
+      listing.apparelSize && !(APPAREL_SIZES as readonly string[]).includes(listing.apparelSize)
+        ? listing.apparelSize
+        : "",
+    apparelMaterial: listing.apparelMaterial || "",
+    syncShirtInventory: listing.inventorySource === CLUB_SHIRT_INVENTORY_SOURCE,
     imageUrl: listing.imageUrl || "",
     allowPickup: listing.allowPickup,
     pickupLocation: listing.pickupLocation || "",
@@ -299,6 +331,8 @@ export default function MarketplacePage() {
   const [reqBuyerPhone, setReqBuyerPhone] = useState("");
   const [reqPaymentMethod, setReqPaymentMethod] = useState<MarketplacePaymentMethod>("in_person");
   const [reqMessage, setReqMessage] = useState("");
+  const [reqMaterial, setReqMaterial] = useState("");
+  const [reqSize, setReqSize] = useState("");
 
   const { data: listings = [], isLoading: loadingListings } = useQuery<MarketplaceListingWithSeller[]>({
     queryKey: ["/api/marketplace/listings"],
@@ -317,6 +351,11 @@ export default function MarketplacePage() {
   const { data: outgoingRequests = [], isLoading: loadingOutgoing } = useQuery<MarketplaceRequestWithListing[]>({
     queryKey: ["/api/marketplace/requests/outgoing"],
     enabled: isAuthenticated,
+  });
+
+  const { data: availableShirtInventory = [] } = useQuery<ShirtInventoryItem[]>({
+    queryKey: ["/api/shirt-inventory/available"],
+    enabled: isAdmin && listingFormOpen && formState.category === "Apparel" && formState.syncShirtInventory,
   });
 
   const sellerActionNeededCount = useMemo(
@@ -367,6 +406,8 @@ export default function MarketplacePage() {
       setReqBuyerEmail(user?.email || "");
       setReqBuyerPhone("");
       setReqMessage("");
+      setReqMaterial("");
+      setReqSize("");
 
       if (selectedListing.acceptsVenmo) setReqPaymentMethod("venmo");
       else if (selectedListing.acceptsCashApp) setReqPaymentMethod("cash_app");
@@ -431,6 +472,7 @@ export default function MarketplacePage() {
     queryClient.invalidateQueries({ queryKey: ["/api/marketplace/my-listings"] });
     queryClient.invalidateQueries({ queryKey: ["/api/marketplace/requests/incoming"] });
     queryClient.invalidateQueries({ queryKey: ["/api/marketplace/requests/outgoing"] });
+    queryClient.invalidateQueries({ queryKey: ["/api/shirt-inventory/available"] });
   };
 
   const createListingMutation = useMutation({
@@ -627,6 +669,14 @@ export default function MarketplacePage() {
       return;
     }
 
+    const isApparel = formState.category === "Apparel";
+    const syncInventory = isApparel && isAdmin && formState.syncShirtInventory;
+    const resolvedApparelSize = !isApparel || syncInventory
+      ? null
+      : formState.apparelSize === "__custom__"
+        ? (formState.apparelCustomSize.trim() || null)
+        : (formState.apparelSize.trim() || null);
+
     const payload = {
       title: formState.title.trim(),
       description: formState.description.trim(),
@@ -636,6 +686,9 @@ export default function MarketplacePage() {
       discBrand: formState.discBrand.trim() || null,
       discMoldPlastic: formState.discMoldPlastic.trim() || null,
       discWeightGrams: weightVal,
+      apparelSize: resolvedApparelSize,
+      apparelMaterial: !isApparel || syncInventory ? null : (formState.apparelMaterial.trim() || null),
+      inventorySource: syncInventory ? CLUB_SHIRT_INVENTORY_SOURCE : null,
       imageUrl: formState.imageUrl.trim() || null,
       allowPickup: formState.allowPickup,
       pickupLocation: formState.allowPickup ? (formState.pickupLocation.trim() || null) : null,
@@ -694,6 +747,15 @@ export default function MarketplacePage() {
       }
     }
 
+    if (isClubShirtInventoryListing(selectedListing) && (!reqMaterial.trim() || !reqSize.trim())) {
+      toast({
+        title: "Size and material required",
+        description: "Choose a material and an in-stock size before submitting.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     createRequestMutation.mutate({
       listingId: selectedListing.id,
       data: {
@@ -707,6 +769,8 @@ export default function MarketplacePage() {
         buyerPhone: reqBuyerPhone.trim() || null,
         paymentMethod: reqPaymentMethod,
         message: reqMessage.trim() || null,
+        selectedMaterial: reqMaterial.trim() || selectedListing.apparelMaterial || null,
+        selectedSize: reqSize.trim() || selectedListing.apparelSize || null,
       },
     });
   };
@@ -954,6 +1018,7 @@ export default function MarketplacePage() {
                         <Badge variant="secondary" className="text-[10px]">
                           {listing.category}
                         </Badge>
+                        <ListingApparelSummary listing={listing} compact />
                         {listing.condition && (
                           <Badge variant="outline" className="text-[10px]">
                             {listing.condition}
@@ -1138,6 +1203,12 @@ export default function MarketplacePage() {
                                 <span>{listing.condition}</span>
                               </>
                             )}
+                            {(listing.apparelSize || listing.apparelMaterial || isClubShirtInventoryListing(listing)) && (
+                              <>
+                                <span>·</span>
+                                <ListingApparelSummary listing={listing} compact />
+                              </>
+                            )}
                             {listing.allowShipping && (
                               <>
                                 <span>·</span>
@@ -1279,6 +1350,14 @@ export default function MarketplacePage() {
                             </span>
                             <span>·</span>
                             <span>{paymentMethodLabel(req.paymentMethod)}</span>
+                            {formatApparelVariant(req.selectedMaterial, req.selectedSize) && (
+                              <>
+                                <span>·</span>
+                                <span data-testid={`incoming-variant-${req.id}`}>
+                                  {formatApparelVariant(req.selectedMaterial, req.selectedSize)}
+                                </span>
+                              </>
+                            )}
                           </div>
                         </div>
 
@@ -1369,6 +1448,14 @@ export default function MarketplacePage() {
                             </span>
                             <span>·</span>
                             <span>{paymentMethodLabel(req.paymentMethod)}</span>
+                            {formatApparelVariant(req.selectedMaterial, req.selectedSize) && (
+                              <>
+                                <span>·</span>
+                                <span data-testid={`outgoing-variant-${req.id}`}>
+                                  {formatApparelVariant(req.selectedMaterial, req.selectedSize)}
+                                </span>
+                              </>
+                            )}
                           </div>
                         </div>
 
@@ -1430,6 +1517,7 @@ export default function MarketplacePage() {
                     {selectedListing.condition}
                   </Badge>
                 )}
+                <ListingApparelSummary listing={selectedListing} compact />
                 {selectedListing.acceptsOffers && (
                   <Badge variant="outline" className="text-xs border-primary/40 text-primary">
                     OBO
@@ -1489,6 +1577,24 @@ export default function MarketplacePage() {
                   </div>
                 </div>
               )}
+
+              {isClubShirtInventoryListing(selectedListing) && (
+                <ListingApparelSummary listing={selectedListing} />
+              )}
+              {selectedListing.category === "Apparel" &&
+                !isClubShirtInventoryListing(selectedListing) &&
+                (selectedListing.apparelSize || selectedListing.apparelMaterial) && (
+                  <div className="grid grid-cols-2 gap-2 p-3 rounded-md bg-muted/40 border text-xs" data-testid="detail-apparel-meta">
+                    <div>
+                      <div className="text-muted-foreground uppercase tracking-wider text-[10px]">Size</div>
+                      <div className="font-semibold mt-0.5">{selectedListing.apparelSize || "—"}</div>
+                    </div>
+                    <div>
+                      <div className="text-muted-foreground uppercase tracking-wider text-[10px]">Material</div>
+                      <div className="font-semibold mt-0.5">{selectedListing.apparelMaterial || "—"}</div>
+                    </div>
+                  </div>
+                )}
 
               <div>
                 <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1">
@@ -1739,6 +1845,11 @@ export default function MarketplacePage() {
                     <div className="text-center py-3 text-sm text-muted-foreground bg-muted/40 rounded-md">
                       Marked as <strong>Sold</strong>.
                     </div>
+                  ) : isClubShirtInventoryListing(selectedListing) &&
+                    inventoryTotalQuantity(selectedListing.variantOptions) <= 0 ? (
+                    <div className="text-center py-3 text-sm text-muted-foreground bg-muted/40 rounded-md" data-testid="detail-out-of-stock">
+                      This item is currently <strong>Out of Stock</strong>.
+                    </div>
                   ) : !isAuthenticated ? (
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-primary/5 border border-primary/20 rounded-md p-3.5">
                       <div className="text-xs text-muted-foreground">
@@ -1847,6 +1958,16 @@ export default function MarketplacePage() {
                         <p className="text-xs text-muted-foreground">
                           This listing has no set price. Enter your offer amount below.
                         </p>
+                      )}
+
+                      {isClubShirtInventoryListing(selectedListing) && (
+                        <MarketplaceVariantSelector
+                          options={selectedListing.variantOptions}
+                          material={reqMaterial}
+                          size={reqSize}
+                          onMaterialChange={setReqMaterial}
+                          onSizeChange={setReqSize}
+                        />
                       )}
 
                       {reqType === "offer" && (
@@ -2155,6 +2276,67 @@ export default function MarketplacePage() {
               <p className="text-[11px] text-muted-foreground -mt-2">
                 Offers are required when no price is set.
               </p>
+            )}
+
+            {formState.category === "Apparel" && (
+              <div className="p-3 rounded-md border bg-muted/30 space-y-3" data-testid="apparel-listing-fields">
+                <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                  <Shirt className="w-3.5 h-3.5 text-primary" />
+                  Apparel details
+                </div>
+                {isAdmin && (
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="space-y-1">
+                      <Label htmlFor="sync-shirt-inventory" className="text-sm font-normal cursor-pointer">
+                        Sync sizes & materials from Admin Shirt Inventory
+                      </Label>
+                      <p className="text-[11px] text-muted-foreground">
+                        Buyers will choose their material and size at checkout or when making an offer.
+                      </p>
+                    </div>
+                    <Switch
+                      id="sync-shirt-inventory"
+                      checked={formState.syncShirtInventory}
+                      onCheckedChange={(checked) =>
+                        setFormState((p) => ({ ...p, syncShirtInventory: !!checked }))
+                      }
+                      data-testid="switch-sync-shirt-inventory"
+                    />
+                  </div>
+                )}
+                {formState.syncShirtInventory && isAdmin ? (
+                  <div className="space-y-2">
+                    <p className="text-[11px] text-muted-foreground">
+                      Live in-stock Material × Size counts from Admin Shirt Inventory:
+                    </p>
+                    <InventoryStockSummary options={availableShirtInventory} />
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <ApparelSizeSelector
+                      size={formState.apparelSize}
+                      customSize={formState.apparelCustomSize}
+                      onSizeChange={(value) => setFormState((p) => ({ ...p, apparelSize: value }))}
+                      onCustomSizeChange={(value) =>
+                        setFormState((p) => ({ ...p, apparelCustomSize: value }))
+                      }
+                    />
+                    <div className="space-y-1.5">
+                      <Label htmlFor="apparel-material">Material (optional)</Label>
+                      <Input
+                        id="apparel-material"
+                        value={formState.apparelMaterial}
+                        onChange={(e) =>
+                          setFormState((p) => ({ ...p, apparelMaterial: e.target.value }))
+                        }
+                        placeholder="Cotton, Dry-Fit, etc."
+                        maxLength={80}
+                        data-testid="input-apparel-material"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
             )}
 
             {formState.category === "Discs" && (

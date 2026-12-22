@@ -6,6 +6,7 @@ import type {
   MarketplaceRequestWithListing,
   MarketplaceRequestMessageWithSender,
 } from "@shared/schema";
+import { formatApparelVariant } from "@/components/marketplace-variant-selector";
 import {
   Dialog,
   DialogContent,
@@ -158,12 +159,17 @@ export function MarketplaceOfferModal({
       queryClient.invalidateQueries({ queryKey: [`/api/marketplace/requests/${request!.id}/messages`] });
       setShowCounterForm(false);
       setCounterNote("");
+      const inventoryLinked = request?.listingInventorySource === "club_shirt_inventory";
       const titles: Record<string, string> = {
-        accept: "Offer accepted — listing marked Pending",
+        accept: inventoryLinked
+          ? "Offer accepted — remaining inventory stays available"
+          : "Offer accepted — listing marked Pending",
         counter: "Counter-offer sent",
         decline: "Offer declined",
         withdraw: "Offer withdrawn",
-        complete: "Order completed — listing marked Sold",
+        complete: inventoryLinked
+          ? "Order completed — inventory updated"
+          : "Order completed — listing marked Sold",
         reopen: "Listing reopened to Available",
       };
       toast({ title: titles[vars.action] || "Updated" });
@@ -259,6 +265,11 @@ export function MarketplaceOfferModal({
             <Badge variant="secondary" className="text-xs">
               {request.requestType === "offer" ? "Offer" : "Buy Now"}
             </Badge>
+            {formatApparelVariant(request.selectedMaterial, request.selectedSize) && (
+              <Badge variant="outline" className="text-xs" data-testid="badge-request-variant">
+                {formatApparelVariant(request.selectedMaterial, request.selectedSize)}
+              </Badge>
+            )}
           </div>
           <DialogTitle className="text-lg pt-1">{request.listingTitle}</DialogTitle>
           <DialogDescription>
@@ -270,6 +281,17 @@ export function MarketplaceOfferModal({
         </DialogHeader>
 
         <div className="space-y-4">
+          {formatApparelVariant(request.selectedMaterial, request.selectedSize) && (
+            <div className="p-3 rounded-md border bg-muted/30 text-xs" data-testid="request-variant-summary">
+              <div className="text-muted-foreground uppercase tracking-wider text-[10px]">
+                Selected material & size
+              </div>
+              <div className="font-semibold text-sm mt-0.5">
+                {formatApparelVariant(request.selectedMaterial, request.selectedSize)}
+              </div>
+            </div>
+          )}
+
           {/* Price Summary */}
           <div className="grid grid-cols-3 gap-2 p-3 rounded-md bg-muted/40 border text-xs">
             <div>
@@ -566,7 +588,7 @@ export function MarketplaceOfferModal({
                         data-testid="button-mark-sold"
                       >
                         <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
-                        Mark sold
+                        {request.listingInventorySource === "club_shirt_inventory" ? "Mark completed" : "Mark sold"}
                       </Button>
                       <Button
                         size="sm"
