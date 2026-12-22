@@ -100,6 +100,12 @@ async function runMigrations() {
       END $$;
     `);
 
+    await pool.query(`ALTER TABLE "shop_listings" ADD COLUMN IF NOT EXISTS "apparel_size" text`);
+    await pool.query(`ALTER TABLE "shop_listings" ADD COLUMN IF NOT EXISTS "apparel_material" text`);
+    await pool.query(`ALTER TABLE "shop_listings" ADD COLUMN IF NOT EXISTS "inventory_source" text`);
+    await pool.query(`ALTER TABLE "shop_requests" ADD COLUMN IF NOT EXISTS "selected_size" text`);
+    await pool.query(`ALTER TABLE "shop_requests" ADD COLUMN IF NOT EXISTS "selected_material" text`);
+
     console.log("[migrate] Migrations completed successfully");
   } catch (err) {
     console.error("[migrate] Migration failed:", err);

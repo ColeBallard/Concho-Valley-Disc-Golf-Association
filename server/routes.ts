@@ -16,7 +16,8 @@ import {
   insertHistoryEventSchema, insertLeagueSchema, updateProfileSchema,
   insertMembershipApplicationSchema, insertMarketplaceListingSchema,
   updateMarketplaceListingSchema, insertMarketplaceRequestSchema, marketplaceRequestActionSchema,
-  insertMarketplaceRequestMessageSchema
+  insertMarketplaceRequestMessageSchema,
+  CLUB_SHIRT_INVENTORY_SOURCE,
 } from "@shared/schema";
 import { sendMembershipConfirmation, sendPasswordResetEmail, sendPasswordSetupEmail, isEmailConfigured, sendLeagueEventReminder, sendWeeklyDigest, sendNewAnnouncementNotification, sendNewForumThreadNotification } from "./email";
 import cron from "node-cron";
@@ -37,6 +38,60 @@ function compareListingPrices(
   if (aMissing) return 1;
   if (bMissing) return -1;
   return direction === "asc" ? a - b : b - a;
+}
+
+function isAdminUser(user: { role?: string | null } | null | undefined): boolean {
+  return user?.role === "admin" || user?.role === "superadmin";
+}
+
+function emptyToNull(value: string | null | undefined): string | null {
+  if (value == null) return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+function formatVariantLabel(material?: string | null, size?: string | null): string | null {
+  const parts = [material, size].map((part) => part?.trim()).filter(Boolean);
+  return parts.length > 0 ? parts.join(" · ") : null;
+}
+
+function resolveListingApparelFields(opts: {
+  category: string;
+  apparelSize?: string | null;
+  apparelMaterial?: string | null;
+  inventorySource?: string | null;
+  isAdmin: boolean;
+  inventorySourceProvided: boolean;
+}): { apparelSize: string | null; apparelMaterial: string | null; inventorySource: string | null; error?: string; status?: number } {
+  const isApparel = opts.category === "Apparel";
+  if (!isApparel) {
+    return { apparelSize: null, apparelMaterial: null, inventorySource: null };
+  }
+
+  if (opts.inventorySourceProvided && opts.inventorySource === CLUB_SHIRT_INVENTORY_SOURCE && !opts.isAdmin) {
+    return {
+      apparelSize: null,
+      apparelMaterial: null,
+      inventorySource: null,
+      error: "Only admins can sync a listing with Admin Shirt Inventory",
+      status: 403,
+    };
+  }
+
+  const inventorySource =
+    opts.isAdmin && opts.inventorySource === CLUB_SHIRT_INVENTORY_SOURCE
+      ? CLUB_SHIRT_INVENTORY_SOURCE
+      : null;
+
+  if (inventorySource === CLUB_SHIRT_INVENTORY_SOURCE) {
+    return { apparelSize: null, apparelMaterial: null, inventorySource };
+  }
+
+  return {
+    apparelSize: emptyToNull(opts.apparelSize),
+    apparelMaterial: emptyToNull(opts.apparelMaterial),
+    inventorySource: null,
+  };
 }
 
 const upload = multer({
@@ -1768,6 +1823,17 @@ export async function registerRoutes(
         return res.status(400).json({ message: parsed.error.errors[0]?.message || "Invalid listing data" });
       }
       const data = parsed.data;
+      const apparel = resolveListingApparelFields({
+        category: data.category,
+        apparelSize: data.apparelSize,
+        apparelMaterial: data.apparelMaterial,
+        inventorySource: data.inventorySource,
+        isAdmin: isAdminUser(user),
+        inventorySourceProvided: data.inventorySource !== undefined,
+      });
+      if (apparel.error) {
+        return res.status(apparel.status || 400).json({ message: apparel.error });
+      }
       const priceCents = data.priceCents ?? null;
       const created = await storage.createMarketplaceListing({
         sellerId: user.id,
@@ -1779,6 +1845,9 @@ export async function registerRoutes(
         discBrand: data.discBrand || null,
         discMoldPlastic: data.discMoldPlastic || null,
         discWeightGrams: data.discWeightGrams ?? null,
+        apparelSize: apparel.apparelSize,
+        apparelMaterial: apparel.apparelMaterial,
+        inventorySource: apparel.inventorySource,
         imageUrl: data.imageUrl || null,
         allowPickup: data.allowPickup,
         pickupLocation: data.allowPickup ? (data.pickupLocation || null) : null,
@@ -1812,8 +1881,8 @@ export async function registerRoutes(
       const existing = await storage.getMarketplaceListing(id);
       if (!existing) return res.status(404).json({ message: "Listing not found" });
 
-      const isAdminUser = user.role === "admin" || user.role === "superadmin";
-      if (existing.sellerId !== user.id && !isAdminUser) {
+      const canAdminEdit = isAdminUser(user);
+      if (existing.sellerId !== user.id && !canAdminEdit) {
         return res.status(403).json({ message: "You do not have permission to edit this listing" });
       }
 
@@ -1862,6 +1931,18 @@ export async function registerRoutes(
       const nextPriceCents = data.priceCents !== undefined ? data.priceCents : existing.priceCents;
       const nextAcceptsOffers =
         nextPriceCents == null ? true : (data.acceptsOffers !== undefined ? data.acceptsOffers : existing.acceptsOffers);
+      const nextCategory = data.category !== undefined ? data.category : existing.category;
+      const apparel = resolveListingApparelFields({
+        category: nextCategory,
+        apparelSize: data.apparelSize !== undefined ? data.apparelSize : existing.apparelSize,
+        apparelMaterial: data.apparelMaterial !== undefined ? data.apparelMaterial : existing.apparelMaterial,
+        inventorySource: data.inventorySource !== undefined ? data.inventorySource : existing.inventorySource,
+        isAdmin: canAdminEdit,
+        inventorySourceProvided: data.inventorySource !== undefined,
+      });
+      if (apparel.error) {
+        return res.status(apparel.status || 400).json({ message: apparel.error });
+      }
 
       await storage.updateMarketplaceListing(id, {
         ...(data.title !== undefined && { title: data.title }),
@@ -1873,6 +1954,9 @@ export async function registerRoutes(
         ...(data.discBrand !== undefined && { discBrand: data.discBrand || null }),
         ...(data.discMoldPlastic !== undefined && { discMoldPlastic: data.discMoldPlastic || null }),
         ...(data.discWeightGrams !== undefined && { discWeightGrams: data.discWeightGrams ?? null }),
+        apparelSize: apparel.apparelSize,
+        apparelMaterial: apparel.apparelMaterial,
+        inventorySource: apparel.inventorySource,
         ...(data.imageUrl !== undefined && { imageUrl: data.imageUrl || null }),
         acceptsOffers: nextAcceptsOffers,
         allowPickup: nextAllowPickup,
@@ -1940,6 +2024,12 @@ export async function registerRoutes(
       if (listing.status === "sold") {
         return res.status(400).json({ message: "This item has already been sold" });
       }
+      if (listing.inventorySource === CLUB_SHIRT_INVENTORY_SOURCE) {
+        const remaining = await storage.getShirtInventoryTotalQuantity();
+        if (remaining <= 0) {
+          return res.status(400).json({ message: "This item is currently out of stock" });
+        }
+      }
 
       const user = req.user as any;
       if (user.id === listing.sellerId) {
@@ -1984,6 +2074,24 @@ export async function registerRoutes(
       const shippingCostCents =
         data.fulfillmentMethod === "shipping" ? (listing.shippingCostCents ?? 0) : 0;
 
+      let selectedSize = emptyToNull(data.selectedSize);
+      let selectedMaterial = emptyToNull(data.selectedMaterial);
+      if (listing.inventorySource === CLUB_SHIRT_INVENTORY_SOURCE) {
+        if (!selectedMaterial || !selectedSize) {
+          return res.status(400).json({ message: "Select a material and size before submitting" });
+        }
+        const variant = await storage.getShirtInventoryVariant(selectedMaterial, selectedSize);
+        if (!variant || variant.quantity <= 0) {
+          return res.status(400).json({ message: "The selected material and size are currently out of stock" });
+        }
+      } else if (listing.category === "Apparel") {
+        selectedSize = selectedSize || emptyToNull(listing.apparelSize);
+        selectedMaterial = selectedMaterial || emptyToNull(listing.apparelMaterial);
+      } else {
+        selectedSize = null;
+        selectedMaterial = null;
+      }
+
       const created = await storage.createMarketplaceRequest({
         listingId,
         buyerId: user.id,
@@ -1998,6 +2106,8 @@ export async function registerRoutes(
         shippingAddress: data.fulfillmentMethod === "shipping" ? (data.shippingAddress || null) : null,
         paymentMethod: data.paymentMethod,
         message: data.message || null,
+        selectedSize,
+        selectedMaterial,
         lastOfferBy: "buyer",
       });
 
@@ -2010,10 +2120,12 @@ export async function registerRoutes(
               ? " (Free shipping)"
               : " (Shipping)"
           : " (Local pickup)";
+      const variantLabel = formatVariantLabel(selectedMaterial, selectedSize);
+      const variantStr = variantLabel ? ` Selected: ${variantLabel}.` : "";
       const summary =
         data.requestType === "offer"
-          ? `Submitted an offer of ${priceStr}${shipStr}.${data.message ? `\n"${data.message}"` : ""}`
-          : `Requested to buy at asking price (${priceStr}${shipStr}).${data.message ? `\n"${data.message}"` : ""}`;
+          ? `Submitted an offer of ${priceStr}${shipStr}.${variantStr}${data.message ? `\n"${data.message}"` : ""}`
+          : `Requested to buy at asking price (${priceStr}${shipStr}).${variantStr}${data.message ? `\n"${data.message}"` : ""}`;
 
       await storage.createMarketplaceRequestMessage({
         requestId: created.id,
@@ -2088,7 +2200,7 @@ export async function registerRoutes(
         }
 
         const updated = await storage.updateMarketplaceRequest(id, { status: "accepted" });
-        if (existing.listingStatus !== "sold") {
+        if (existing.listingStatus !== "sold" && existing.listingInventorySource !== CLUB_SHIRT_INVENTORY_SOURCE) {
           await storage.updateMarketplaceListing(current.listingId, { status: "pending" });
         }
         const shipPart =
@@ -2159,7 +2271,7 @@ export async function registerRoutes(
           return res.status(400).json({ message: "This offer cannot be withdrawn" });
         }
         const updated = await storage.updateMarketplaceRequest(id, { status: "withdrawn" });
-        if (existing.listingStatus === "pending") {
+        if (existing.listingStatus === "pending" && existing.listingInventorySource !== CLUB_SHIRT_INVENTORY_SOURCE) {
           const hasOther = await storage.hasOtherAcceptedMarketplaceRequests(current.listingId, id);
           if (!hasOther) {
             await storage.updateMarketplaceListing(current.listingId, { status: "available" });
@@ -2178,14 +2290,38 @@ export async function registerRoutes(
         if (!isSeller && !isAdminUser) {
           return res.status(403).json({ message: "Only the seller can mark an order completed" });
         }
+        const wasCompleted = current.status === "completed";
         const updated = await storage.updateMarketplaceRequest(id, { status: "completed" });
-        await storage.updateMarketplaceListing(current.listingId, { status: "sold" });
-        await storage.createMarketplaceRequestMessage({
-          requestId: id,
-          senderId: user.id,
-          body: "Marked the item Sold / Completed. Thanks for using the CVDGA Marketplace!",
-          messageType: "system",
-        });
+        if (existing.listingInventorySource === CLUB_SHIRT_INVENTORY_SOURCE) {
+          if (!wasCompleted) {
+            const material = emptyToNull(current.selectedMaterial);
+            const size = emptyToNull(current.selectedSize);
+            if (material && size) {
+              await storage.decrementShirtInventory(material, size);
+            }
+          }
+          const remaining = await storage.getShirtInventoryTotalQuantity();
+          await storage.updateMarketplaceListing(current.listingId, {
+            status: remaining <= 0 ? "sold" : "available",
+          });
+          await storage.createMarketplaceRequestMessage({
+            requestId: id,
+            senderId: user.id,
+            body:
+              remaining <= 0
+                ? "Marked the item Sold / Completed. Club shirt inventory is now sold out. Thanks for using the CVDGA Marketplace!"
+                : "Marked the item Sold / Completed. Remaining club shirt inventory is still available. Thanks for using the CVDGA Marketplace!",
+            messageType: "system",
+          });
+        } else {
+          await storage.updateMarketplaceListing(current.listingId, { status: "sold" });
+          await storage.createMarketplaceRequestMessage({
+            requestId: id,
+            senderId: user.id,
+            body: "Marked the item Sold / Completed. Thanks for using the CVDGA Marketplace!",
+            messageType: "system",
+          });
+        }
         return res.json(updated);
       }
 
@@ -2194,7 +2330,14 @@ export async function registerRoutes(
           return res.status(403).json({ message: "Only the seller can reopen a listing" });
         }
         const updated = await storage.updateMarketplaceRequest(id, { status: "declined" });
-        await storage.updateMarketplaceListing(current.listingId, { status: "available" });
+        if (existing.listingInventorySource === CLUB_SHIRT_INVENTORY_SOURCE) {
+          const remaining = await storage.getShirtInventoryTotalQuantity();
+          await storage.updateMarketplaceListing(current.listingId, {
+            status: remaining <= 0 ? "sold" : "available",
+          });
+        } else {
+          await storage.updateMarketplaceListing(current.listingId, { status: "available" });
+        }
         await storage.createMarketplaceRequestMessage({
           requestId: id,
           senderId: user.id,

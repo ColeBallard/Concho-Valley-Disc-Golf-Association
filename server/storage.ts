@@ -9,7 +9,8 @@ import {
   membershipApplications, shirtInventory, pdgaPlayerEvents, passwordResetTokens,
   marketplaceListings, marketplaceRequests, marketplaceRequestMessages,
   type User, type InsertUser, type InsertMembershipApplication, type ShirtInventoryItem, type PdgaPlayerEvent,
-  type MarketplaceListing, type MarketplaceListingWithSeller, type MarketplaceRequestWithListing, type MarketplaceRequestMessageWithSender
+  type MarketplaceListing, type MarketplaceListingWithSeller, type MarketplaceRequestWithListing, type MarketplaceRequestMessageWithSender,
+  CLUB_SHIRT_INVENTORY_SOURCE
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, and, gte, lt, ilike, or, sql } from "drizzle-orm";
@@ -1155,6 +1156,31 @@ export const storage = {
       .orderBy(shirtInventory.size, shirtInventory.material);
   },
 
+  async getShirtInventoryVariant(material: string, size: string): Promise<ShirtInventoryItem | null> {
+    const [item] = await db.select().from(shirtInventory)
+      .where(and(eq(shirtInventory.material, material), eq(shirtInventory.size, size)))
+      .limit(1);
+    return item || null;
+  },
+
+  async getShirtInventoryTotalQuantity(): Promise<number> {
+    const [row] = await db
+      .select({ total: sql<number>`coalesce(sum(${shirtInventory.quantity}), 0)::int` })
+      .from(shirtInventory);
+    return row?.total ?? 0;
+  },
+
+  async decrementShirtInventory(material: string, size: string): Promise<ShirtInventoryItem | null> {
+    const existing = await this.getShirtInventoryVariant(material, size);
+    if (!existing) return null;
+    const nextQuantity = Math.max(0, existing.quantity - 1);
+    const [item] = await db.update(shirtInventory)
+      .set({ quantity: nextQuantity })
+      .where(eq(shirtInventory.id, existing.id))
+      .returning();
+    return item || null;
+  },
+
   async addShirtInventoryItem(data: { size: string; material: string; quantity: number }): Promise<ShirtInventoryItem> {
     const existing = await db.select().from(shirtInventory)
       .where(and(eq(shirtInventory.size, data.size), eq(shirtInventory.material, data.material)))
@@ -1241,13 +1267,26 @@ export const storage = {
 
     const countMap = new Map(pendingCounts.map((c) => [c.listingId, c.count]));
 
-    return rows.map((row) => ({
+    return this.attachMarketplaceVariantOptions(rows.map((row) => ({
       ...row.listing,
       sellerName: row.sellerDisplayName || row.sellerUsername,
       sellerUsername: row.sellerUsername,
       sellerProfilePicture: row.sellerProfilePicture || null,
       pendingRequestCount: countMap.get(row.listing.id) ?? 0,
-    }));
+    })));
+  },
+
+  async attachMarketplaceVariantOptions(
+    listings: MarketplaceListingWithSeller[]
+  ): Promise<MarketplaceListingWithSeller[]> {
+    const needsInventory = listings.some((listing) => listing.inventorySource === CLUB_SHIRT_INVENTORY_SOURCE);
+    if (!needsInventory) return listings;
+    const variantOptions = await this.getShirtInventory();
+    return listings.map((listing) =>
+      listing.inventorySource === CLUB_SHIRT_INVENTORY_SOURCE
+        ? { ...listing, variantOptions }
+        : listing
+    );
   },
 
   async getMarketplaceListing(id: number): Promise<MarketplaceListingWithSeller | null> {
@@ -1269,13 +1308,14 @@ export const storage = {
       .from(marketplaceRequests)
       .where(and(eq(marketplaceRequests.listingId, id), eq(marketplaceRequests.status, "pending")));
 
-    return {
+    const [listing] = await this.attachMarketplaceVariantOptions([{
       ...row.listing,
       sellerName: row.sellerDisplayName || row.sellerUsername,
       sellerUsername: row.sellerUsername,
       sellerProfilePicture: row.sellerProfilePicture || null,
       pendingRequestCount: pendingCountRow?.count ?? 0,
-    };
+    }]);
+    return listing;
   },
 
   async getMarketplaceListingsBySeller(sellerId: number): Promise<MarketplaceListingWithSeller[]> {
@@ -1302,13 +1342,13 @@ export const storage = {
 
     const countMap = new Map(pendingCounts.map((c) => [c.listingId, c.count]));
 
-    return rows.map((row) => ({
+    return this.attachMarketplaceVariantOptions(rows.map((row) => ({
       ...row.listing,
       sellerName: row.sellerDisplayName || row.sellerUsername,
       sellerUsername: row.sellerUsername,
       sellerProfilePicture: row.sellerProfilePicture || null,
       pendingRequestCount: countMap.get(row.listing.id) ?? 0,
-    }));
+    })));
   },
 
   async createMarketplaceListing(data: {
@@ -1321,6 +1361,9 @@ export const storage = {
     discBrand?: string | null;
     discMoldPlastic?: string | null;
     discWeightGrams?: number | null;
+    apparelSize?: string | null;
+    apparelMaterial?: string | null;
+    inventorySource?: string | null;
     imageUrl?: string | null;
     allowPickup: boolean;
     pickupLocation?: string | null;
@@ -1371,6 +1414,8 @@ export const storage = {
     shippingAddress?: string | null;
     paymentMethod: string;
     message?: string | null;
+    selectedSize?: string | null;
+    selectedMaterial?: string | null;
     lastOfferBy?: string;
   }) {
     const [created] = await db.insert(marketplaceRequests).values(data).returning();
@@ -1384,6 +1429,7 @@ export const storage = {
         listingSellerId: marketplaceListings.sellerId,
         listingStatus: marketplaceListings.status,
         listingTitle: marketplaceListings.title,
+        listingInventorySource: marketplaceListings.inventorySource,
       })
       .from(marketplaceRequests)
       .innerJoin(marketplaceListings, eq(marketplaceRequests.listingId, marketplaceListings.id))
@@ -1399,6 +1445,7 @@ export const storage = {
         listingPriceCents: marketplaceListings.priceCents,
         listingImageUrl: marketplaceListings.imageUrl,
         listingStatus: marketplaceListings.status,
+        listingInventorySource: marketplaceListings.inventorySource,
         listingPickupLocation: marketplaceListings.pickupLocation,
         listingAllowPickup: marketplaceListings.allowPickup,
         listingAllowShipping: marketplaceListings.allowShipping,
@@ -1437,6 +1484,7 @@ export const storage = {
       listingPriceCents: row.listingPriceCents,
       listingImageUrl: row.listingImageUrl,
       listingStatus: row.listingStatus,
+      listingInventorySource: row.listingInventorySource,
       listingPickupLocation: row.listingPickupLocation,
       listingAllowPickup: row.listingAllowPickup,
       listingAllowShipping: row.listingAllowShipping,
@@ -1464,6 +1512,7 @@ export const storage = {
         listingPriceCents: marketplaceListings.priceCents,
         listingImageUrl: marketplaceListings.imageUrl,
         listingStatus: marketplaceListings.status,
+        listingInventorySource: marketplaceListings.inventorySource,
         listingPickupLocation: marketplaceListings.pickupLocation,
         listingAllowPickup: marketplaceListings.allowPickup,
         listingAllowShipping: marketplaceListings.allowShipping,
@@ -1502,6 +1551,7 @@ export const storage = {
       listingPriceCents: row.listingPriceCents,
       listingImageUrl: row.listingImageUrl,
       listingStatus: row.listingStatus,
+      listingInventorySource: row.listingInventorySource,
       listingPickupLocation: row.listingPickupLocation,
       listingAllowPickup: row.listingAllowPickup,
       listingAllowShipping: row.listingAllowShipping,
