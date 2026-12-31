@@ -617,13 +617,9 @@ const marketplaceListingBaseSchema = z.object({
   acceptsOffers: z.boolean().default(true),
   acceptsInPerson: z.boolean().default(true),
   acceptsVenmo: z.boolean().default(false),
-  venmoHandle: z.string().trim().max(80).optional().nullable(),
   acceptsCashApp: z.boolean().default(false),
-  cashAppTag: z.string().trim().max(80).optional().nullable(),
   acceptsPaypal: z.boolean().default(false),
-  paypalHandle: z.string().trim().max(160).optional().nullable(),
   acceptsZelle: z.boolean().default(false),
-  zelleInfo: z.string().trim().max(160).optional().nullable(),
 });
 
 export const insertMarketplaceListingSchema = marketplaceListingBaseSchema
@@ -639,22 +635,6 @@ export const insertMarketplaceListingSchema = marketplaceListingBaseSchema
       data.acceptsPaypal ||
       data.acceptsZelle,
     { message: "Select at least one accepted payment method", path: ["acceptsInPerson"] }
-  )
-  .refine(
-    (data) => !data.acceptsVenmo || (data.venmoHandle && data.venmoHandle.trim().length > 0),
-    { message: "Enter your Venmo handle when Venmo is enabled", path: ["venmoHandle"] }
-  )
-  .refine(
-    (data) => !data.acceptsCashApp || (data.cashAppTag && data.cashAppTag.trim().length > 0),
-    { message: "Enter your Cash App $cashtag when Cash App is enabled", path: ["cashAppTag"] }
-  )
-  .refine(
-    (data) => !data.acceptsPaypal || (data.paypalHandle && data.paypalHandle.trim().length > 0),
-    { message: "Enter your PayPal.me link or email when PayPal is enabled", path: ["paypalHandle"] }
-  )
-  .refine(
-    (data) => !data.acceptsZelle || (data.zelleInfo && data.zelleInfo.trim().length > 0),
-    { message: "Enter your Zelle email or phone when Zelle is enabled", path: ["zelleInfo"] }
   );
 
 export const updateMarketplaceListingSchema = marketplaceListingBaseSchema.partial();
@@ -709,7 +689,18 @@ export type MarketplaceRequest = typeof marketplaceRequests.$inferSelect;
 export type InsertMarketplaceRequest = z.infer<typeof insertMarketplaceRequestSchema>;
 export type MarketplaceRequestMessage = typeof marketplaceRequestMessages.$inferSelect;
 
-export type MarketplaceListingWithSeller = MarketplaceListing & {
+export type MarketplacePaymentDetails = "venmoHandle" | "cashAppTag" | "paypalHandle" | "zelleInfo";
+
+export function withoutPaymentDetails<T extends object>(value: T): Omit<T, MarketplacePaymentDetails> {
+  const copy = { ...value } as T & Partial<Record<MarketplacePaymentDetails, unknown>>;
+  delete copy.venmoHandle;
+  delete copy.cashAppTag;
+  delete copy.paypalHandle;
+  delete copy.zelleInfo;
+  return copy;
+}
+
+export type MarketplaceListingWithSeller = Omit<MarketplaceListing, MarketplacePaymentDetails> & {
   sellerName: string;
   sellerUsername: string;
   sellerProfilePicture: string | null;
@@ -731,13 +722,9 @@ export type MarketplaceRequestWithListing = MarketplaceRequest & {
   sellerId: number;
   acceptsInPerson: boolean;
   acceptsVenmo: boolean;
-  venmoHandle: string | null;
   acceptsCashApp: boolean;
-  cashAppTag: string | null;
   acceptsPaypal: boolean;
-  paypalHandle: string | null;
   acceptsZelle: boolean;
-  zelleInfo: string | null;
   messageCount: number;
 };
 

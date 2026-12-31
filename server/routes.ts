@@ -16,7 +16,7 @@ import {
   insertHistoryEventSchema, insertLeagueSchema, updateProfileSchema,
   insertMembershipApplicationSchema, insertMarketplaceListingSchema,
   updateMarketplaceListingSchema, insertMarketplaceRequestSchema, marketplaceRequestActionSchema,
-  insertMarketplaceRequestMessageSchema,
+  insertMarketplaceRequestMessageSchema, withoutPaymentDetails,
   CLUB_SHIRT_INVENTORY_SOURCE,
 } from "@shared/schema";
 import { sendMembershipConfirmation, sendPasswordResetEmail, sendPasswordSetupEmail, isEmailConfigured, sendLeagueEventReminder, sendWeeklyDigest, sendNewAnnouncementNotification, sendNewForumThreadNotification } from "./email";
@@ -1780,7 +1780,7 @@ export async function registerRoutes(
         listings.sort((a, b) => compareListingPrices(a.priceCents, b.priceCents, sort === "price_asc" ? "asc" : "desc"));
       }
 
-      res.json(listings);
+      res.json(listings.map(withoutPaymentDetails));
     } catch (err) {
       next(err);
     }
@@ -1794,7 +1794,7 @@ export async function registerRoutes(
       }
       const listing = await storage.getMarketplaceListing(id);
       if (!listing) return res.status(404).json({ message: "Listing not found" });
-      res.json(listing);
+      res.json(withoutPaymentDetails(listing));
     } catch (err) {
       next(err);
     }
@@ -1856,16 +1856,16 @@ export async function registerRoutes(
         acceptsOffers: priceCents == null ? true : data.acceptsOffers,
         acceptsInPerson: data.acceptsInPerson,
         acceptsVenmo: data.acceptsVenmo,
-        venmoHandle: data.acceptsVenmo ? (data.venmoHandle || null) : null,
+        venmoHandle: null,
         acceptsCashApp: data.acceptsCashApp,
-        cashAppTag: data.acceptsCashApp ? (data.cashAppTag || null) : null,
+        cashAppTag: null,
         acceptsPaypal: data.acceptsPaypal,
-        paypalHandle: data.acceptsPaypal ? (data.paypalHandle || null) : null,
+        paypalHandle: null,
         acceptsZelle: data.acceptsZelle,
-        zelleInfo: data.acceptsZelle ? (data.zelleInfo || null) : null,
+        zelleInfo: null,
       });
       const enriched = await storage.getMarketplaceListing(created.id);
-      res.status(201).json(enriched);
+      res.status(201).json(enriched ? withoutPaymentDetails(enriched) : enriched);
     } catch (err) {
       next(err);
     }
@@ -1903,25 +1903,9 @@ export async function registerRoutes(
       const nextCashApp = data.acceptsCashApp ?? existing.acceptsCashApp;
       const nextPaypal = data.acceptsPaypal ?? existing.acceptsPaypal;
       const nextZelle = data.acceptsZelle ?? existing.acceptsZelle;
-      const nextVenmoHandle = data.venmoHandle !== undefined ? data.venmoHandle : existing.venmoHandle;
-      const nextCashAppTag = data.cashAppTag !== undefined ? data.cashAppTag : existing.cashAppTag;
-      const nextPaypalHandle = data.paypalHandle !== undefined ? data.paypalHandle : existing.paypalHandle;
-      const nextZelleInfo = data.zelleInfo !== undefined ? data.zelleInfo : existing.zelleInfo;
 
       if (!nextInPerson && !nextVenmo && !nextCashApp && !nextPaypal && !nextZelle) {
         return res.status(400).json({ message: "Select at least one accepted payment method" });
-      }
-      if (nextVenmo && (!nextVenmoHandle || !nextVenmoHandle.trim())) {
-        return res.status(400).json({ message: "Enter your Venmo handle when Venmo is enabled" });
-      }
-      if (nextCashApp && (!nextCashAppTag || !nextCashAppTag.trim())) {
-        return res.status(400).json({ message: "Enter your Cash App $cashtag when Cash App is enabled" });
-      }
-      if (nextPaypal && (!nextPaypalHandle || !nextPaypalHandle.trim())) {
-        return res.status(400).json({ message: "Enter your PayPal.me link or email when PayPal is enabled" });
-      }
-      if (nextZelle && (!nextZelleInfo || !nextZelleInfo.trim())) {
-        return res.status(400).json({ message: "Enter your Zelle email or phone when Zelle is enabled" });
       }
 
       const nextPickupLocation =
@@ -1965,17 +1949,17 @@ export async function registerRoutes(
         shippingCostCents: nextAllowShipping ? (nextShippingCostCents ?? null) : null,
         acceptsInPerson: nextInPerson,
         acceptsVenmo: nextVenmo,
-        venmoHandle: nextVenmo ? (nextVenmoHandle || null) : null,
+        venmoHandle: null,
         acceptsCashApp: nextCashApp,
-        cashAppTag: nextCashApp ? (nextCashAppTag || null) : null,
+        cashAppTag: null,
         acceptsPaypal: nextPaypal,
-        paypalHandle: nextPaypal ? (nextPaypalHandle || null) : null,
+        paypalHandle: null,
         acceptsZelle: nextZelle,
-        zelleInfo: nextZelle ? (nextZelleInfo || null) : null,
+        zelleInfo: null,
       });
 
       const updated = await storage.getMarketplaceListing(id);
-      res.json(updated);
+      res.json(updated ? withoutPaymentDetails(updated) : updated);
     } catch (err) {
       next(err);
     }
@@ -2007,7 +1991,7 @@ export async function registerRoutes(
     try {
       const user = req.user as any;
       const listings = await storage.getMarketplaceListingsBySeller(user.id);
-      res.json(listings);
+      res.json(listings.map(withoutPaymentDetails));
     } catch (err) {
       next(err);
     }
@@ -2144,7 +2128,7 @@ export async function registerRoutes(
     try {
       const user = req.user as any;
       const requests = await storage.getMarketplaceRequestsForSeller(user.id);
-      res.json(requests);
+      res.json(requests.map(withoutPaymentDetails));
     } catch (err) {
       next(err);
     }
@@ -2154,7 +2138,7 @@ export async function registerRoutes(
     try {
       const user = req.user as any;
       const requests = await storage.getMarketplaceRequestsByBuyer(user.id);
-      res.json(requests);
+      res.json(requests.map(withoutPaymentDetails));
     } catch (err) {
       next(err);
     }

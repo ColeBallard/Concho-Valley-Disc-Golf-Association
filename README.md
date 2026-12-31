@@ -8,7 +8,7 @@ The app covers leagues, forums, a community marketplace (Buy Now, offers, and me
 
 - **Leagues** — schedules, events, player pages, leaderboards, and UDisc scraping
 - **Forums** — threads, comments, reactions, polls, and attachments
-- **Community marketplace** — listings with Buy Now, offers, and buyer–seller messaging
+- **Community marketplace** — listings with Buy Now, offers, and buyer–seller messaging. Sellers choose their accepted payment methods, and buyers pick one; sellers send payment details privately.
 - **Membership** — applications, family members, shirt sizes, and admin review
 - **Treasury** — transaction categories and club finances
 - **Admin tools** — announcements, club info, users and roles, kanban, scrape health
