@@ -23,8 +23,6 @@ import {
   Check,
   XCircle,
   CheckCircle2,
-  Copy,
-  ExternalLink,
   Mail,
   Phone,
   MapPin,
@@ -64,25 +62,22 @@ export function paymentMethodLabel(method: string): string {
   }
 }
 
-export function buildVenmoUrl(handle: string): string {
-  const clean = handle.trim().replace(/^@/, "");
-  return `https://venmo.com/${encodeURIComponent(clean)}`;
-}
+type PaymentFlags = {
+  acceptsInPerson: boolean;
+  acceptsVenmo: boolean;
+  acceptsCashApp: boolean;
+  acceptsPaypal: boolean;
+  acceptsZelle: boolean;
+};
 
-export function buildCashAppUrl(tag: string): string {
-  const clean = tag.trim().replace(/^\$/, "");
-  return `https://cash.app/$${encodeURIComponent(clean)}`;
-}
-
-export function buildPaypalUrl(handle: string): string | null {
-  const trimmed = handle.trim();
-  if (!trimmed) return null;
-  if (/^https?:\/\//i.test(trimmed)) return trimmed;
-  if (/^paypal\.me\//i.test(trimmed)) return `https://${trimmed}`;
-  if (!trimmed.includes("@") && !trimmed.includes(" ")) {
-    return `https://paypal.me/${encodeURIComponent(trimmed)}`;
-  }
-  return null;
+export function acceptedPaymentMethods(listing: PaymentFlags): string[] {
+  const methods: string[] = [];
+  if (listing.acceptsVenmo) methods.push("Venmo");
+  if (listing.acceptsCashApp) methods.push("Cash App");
+  if (listing.acceptsPaypal) methods.push("PayPal");
+  if (listing.acceptsZelle) methods.push("Zelle");
+  if (listing.acceptsInPerson) methods.push("Cash / In-Person");
+  return methods;
 }
 
 export function requestStatusBadge(status: string): { label: string; className: string } {
@@ -202,11 +197,6 @@ export function MarketplaceOfferModal({
     },
   });
 
-  const copyValue = (val: string, label: string) => {
-    navigator.clipboard.writeText(val);
-    toast({ title: `Copied ${label}`, description: val });
-  };
-
   if (!request) return null;
 
   const isSeller = currentUserId === request.sellerId;
@@ -243,8 +233,6 @@ export function MarketplaceOfferModal({
     sendMessageMutation.mutate(chatBody.trim());
   };
 
-  const paypalUrl = request.paypalHandle ? buildPaypalUrl(request.paypalHandle) : null;
-
   return (
     <Dialog open={!!request} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-w-2xl max-h-[92vh] overflow-y-auto" data-testid="modal-offer-detail">
@@ -276,7 +264,7 @@ export function MarketplaceOfferModal({
             {isSeller
               ? `From ${request.buyerName}`
               : `Seller: ${request.sellerName}`}{" "}
-            · Payment: {paymentMethodLabel(request.paymentMethod)}
+            · {isSeller ? "Buyer wants to pay with" : "Payment"}: {paymentMethodLabel(request.paymentMethod)}
           </DialogDescription>
         </DialogHeader>
 
@@ -381,116 +369,31 @@ export function MarketplaceOfferModal({
               )}
             </div>
 
-            {/* Seller P2P Payment Options */}
-            <div className="p-3 rounded-md border bg-card space-y-1.5">
+            {/* Payment Methods */}
+            <div className="p-3 rounded-md border bg-card space-y-1.5 text-xs">
               <div className="font-semibold uppercase tracking-wider text-[10px] text-muted-foreground flex items-center gap-1">
                 <DollarSign className="w-3 h-3 text-primary" /> Payment
               </div>
-              <div className="text-[11px] text-muted-foreground">
-                Selected: <strong className="text-foreground">{paymentMethodLabel(request.paymentMethod)}</strong>
+              <div className="text-muted-foreground" data-testid="text-offer-payment-method">
+                Buyer wants to pay with: <strong className="text-foreground">{paymentMethodLabel(request.paymentMethod)}</strong>
               </div>
-              <div className="space-y-1.5 pt-1">
-                {request.acceptsVenmo && request.venmoHandle && (
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="truncate">
-                      Venmo: <strong>{request.venmoHandle}</strong>
-                    </span>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        className="h-6 px-1.5 text-[11px]"
-                        onClick={() => copyValue(request.venmoHandle!, "Venmo handle")}
-                      >
-                        <Copy className="w-3 h-3" />
-                      </Button>
-                      <a
-                        href={buildVenmoUrl(request.venmoHandle)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center text-primary hover:underline text-[11px]"
-                      >
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
-                    </div>
-                  </div>
-                )}
-                {request.acceptsCashApp && request.cashAppTag && (
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="truncate">
-                      Cash App: <strong>{request.cashAppTag}</strong>
-                    </span>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        className="h-6 px-1.5 text-[11px]"
-                        onClick={() => copyValue(request.cashAppTag!, "Cash App tag")}
-                      >
-                        <Copy className="w-3 h-3" />
-                      </Button>
-                      <a
-                        href={buildCashAppUrl(request.cashAppTag)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center text-primary hover:underline text-[11px]"
-                      >
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
-                    </div>
-                  </div>
-                )}
-                {request.acceptsPaypal && request.paypalHandle && (
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="truncate">
-                      PayPal: <strong>{request.paypalHandle}</strong>
-                    </span>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        className="h-6 px-1.5 text-[11px]"
-                        onClick={() => copyValue(request.paypalHandle!, "PayPal")}
-                      >
-                        <Copy className="w-3 h-3" />
-                      </Button>
-                      {paypalUrl && (
-                        <a
-                          href={paypalUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center text-primary hover:underline text-[11px]"
-                        >
-                          <ExternalLink className="w-3 h-3" />
-                        </a>
-                      )}
-                    </div>
-                  </div>
-                )}
-                {request.acceptsZelle && request.zelleInfo && (
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="truncate">
-                      Zelle: <strong>{request.zelleInfo}</strong>
-                    </span>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      className="h-6 px-1.5 text-[11px] shrink-0"
-                      onClick={() => copyValue(request.zelleInfo!, "Zelle info")}
-                    >
-                      <Copy className="w-3 h-3" />
-                    </Button>
-                  </div>
-                )}
-                {request.acceptsInPerson && (
-                  <div className="text-muted-foreground">Cash / In-Person accepted</div>
-                )}
-              </div>
+              {request.paymentMethod !== "in_person" && (
+                <p className="text-muted-foreground">
+                  {isSeller
+                    ? "Send your " + paymentMethodLabel(request.paymentMethod) + " payment details to the buyer privately."
+                    : "The seller will send payment details privately."}
+                </p>
+              )}
+              {acceptedPaymentMethods(request).length > 0 && (
+                <div className="flex flex-wrap items-center gap-1 pt-1">
+                  <span className="text-muted-foreground">Accepted methods:</span>
+                  {acceptedPaymentMethods(request).map((method) => (
+                    <Badge key={method} variant="outline" className="font-normal">{method}</Badge>
+                  ))}
+                </div>
+              )}
             </div>
+
           </div>
 
           {/* Negotiation / Lifecycle Controls */}

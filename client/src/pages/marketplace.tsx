@@ -34,9 +34,7 @@ import {
   formatListingPrice,
   paymentMethodLabel,
   requestStatusBadge,
-  buildVenmoUrl,
-  buildCashAppUrl,
-  buildPaypalUrl,
+  acceptedPaymentMethods,
 } from "@/components/marketplace-offer-modal";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -90,8 +88,6 @@ import {
   Trash2,
   Check,
   Clock,
-  Copy,
-  ExternalLink,
   User as UserIcon,
   Handshake,
   Inbox,
@@ -218,13 +214,9 @@ interface ListingFormState {
   acceptsOffers: boolean;
   acceptsInPerson: boolean;
   acceptsVenmo: boolean;
-  venmoHandle: string;
   acceptsCashApp: boolean;
-  cashAppTag: string;
   acceptsPaypal: boolean;
-  paypalHandle: string;
   acceptsZelle: boolean;
-  zelleInfo: string;
 }
 
 const defaultListingForm: ListingFormState = {
@@ -248,13 +240,9 @@ const defaultListingForm: ListingFormState = {
   acceptsOffers: true,
   acceptsInPerson: true,
   acceptsVenmo: false,
-  venmoHandle: "",
   acceptsCashApp: false,
-  cashAppTag: "",
   acceptsPaypal: false,
-  paypalHandle: "",
   acceptsZelle: false,
-  zelleInfo: "",
 };
 
 function listingToFormState(listing: MarketplaceListingWithSeller): ListingFormState {
@@ -287,13 +275,9 @@ function listingToFormState(listing: MarketplaceListingWithSeller): ListingFormS
     acceptsOffers: listing.acceptsOffers,
     acceptsInPerson: listing.acceptsInPerson,
     acceptsVenmo: listing.acceptsVenmo,
-    venmoHandle: listing.venmoHandle || "",
     acceptsCashApp: listing.acceptsCashApp,
-    cashAppTag: listing.cashAppTag || "",
     acceptsPaypal: listing.acceptsPaypal,
-    paypalHandle: listing.paypalHandle || "",
     acceptsZelle: listing.acceptsZelle,
-    zelleInfo: listing.zelleInfo || "",
   };
 }
 
@@ -550,7 +534,9 @@ export default function MarketplacePage() {
       setActiveOfferId(created.id);
       toast({
         title: reqType === "offer" ? "Offer sent!" : "Purchase request sent!",
-        description: "You can message the seller and track responses right here.",
+        description: created.paymentMethod && created.paymentMethod !== "in_person"
+          ? "The seller will send payment details privately. You can message the seller and track responses right here."
+          : "You can message the seller and track responses right here.",
       });
     },
     onError: (err: Error) => {
@@ -646,22 +632,6 @@ export default function MarketplacePage() {
       toast({ title: "Payment method required", description: "Select at least one payment method.", variant: "destructive" });
       return;
     }
-    if (formState.acceptsVenmo && !formState.venmoHandle.trim()) {
-      toast({ title: "Venmo handle required", description: "Enter your Venmo @handle.", variant: "destructive" });
-      return;
-    }
-    if (formState.acceptsCashApp && !formState.cashAppTag.trim()) {
-      toast({ title: "Cash App $cashtag required", description: "Enter your Cash App $cashtag.", variant: "destructive" });
-      return;
-    }
-    if (formState.acceptsPaypal && !formState.paypalHandle.trim()) {
-      toast({ title: "PayPal info required", description: "Enter your PayPal.me link or PayPal email.", variant: "destructive" });
-      return;
-    }
-    if (formState.acceptsZelle && !formState.zelleInfo.trim()) {
-      toast({ title: "Zelle info required", description: "Enter your Zelle email or phone number.", variant: "destructive" });
-      return;
-    }
 
     const weightVal = formState.discWeightGrams.trim() ? parseInt(formState.discWeightGrams.trim(), 10) : null;
     if (weightVal !== null && (isNaN(weightVal) || weightVal < 50 || weightVal > 250)) {
@@ -697,13 +667,9 @@ export default function MarketplacePage() {
       acceptsOffers: parsedPrice == null ? true : formState.acceptsOffers,
       acceptsInPerson: formState.acceptsInPerson,
       acceptsVenmo: formState.acceptsVenmo,
-      venmoHandle: formState.acceptsVenmo ? formState.venmoHandle.trim() : null,
       acceptsCashApp: formState.acceptsCashApp,
-      cashAppTag: formState.acceptsCashApp ? formState.cashAppTag.trim() : null,
       acceptsPaypal: formState.acceptsPaypal,
-      paypalHandle: formState.acceptsPaypal ? formState.paypalHandle.trim() : null,
       acceptsZelle: formState.acceptsZelle,
-      zelleInfo: formState.acceptsZelle ? formState.zelleInfo.trim() : null,
     };
 
     if (editingListing) {
@@ -773,11 +739,6 @@ export default function MarketplacePage() {
         selectedSize: reqSize.trim() || selectedListing.apparelSize || null,
       },
     });
-  };
-
-  const copyToClipboard = (value: string, label: string) => {
-    navigator.clipboard.writeText(value);
-    toast({ title: `Copied ${label}`, description: value });
   };
 
   const canManageListing = (listing: MarketplaceListingWithSeller) =>
@@ -1349,7 +1310,7 @@ export default function MarketplacePage() {
                               )}
                             </span>
                             <span>·</span>
-                            <span>{paymentMethodLabel(req.paymentMethod)}</span>
+                            <span>Payment: {paymentMethodLabel(req.paymentMethod)}</span>
                             {formatApparelVariant(req.selectedMaterial, req.selectedSize) && (
                               <>
                                 <span>·</span>
@@ -1447,7 +1408,7 @@ export default function MarketplacePage() {
                               )}
                             </span>
                             <span>·</span>
-                            <span>{paymentMethodLabel(req.paymentMethod)}</span>
+                            <span>Payment: {paymentMethodLabel(req.paymentMethod)}</span>
                             {formatApparelVariant(req.selectedMaterial, req.selectedSize) && (
                               <>
                                 <span>·</span>
@@ -1649,129 +1610,10 @@ export default function MarketplacePage() {
                     <Handshake className="w-3.5 h-3.5 text-primary" />
                     Payment
                   </div>
-                  <div className="space-y-1 text-xs">
-                    {selectedListing.acceptsVenmo && (
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="flex items-center gap-1.5 truncate">
-                          <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                          <span className="truncate">
-                            Venmo: <strong>{selectedListing.venmoHandle}</strong>
-                          </span>
-                        </span>
-                        {selectedListing.venmoHandle && (
-                          <div className="flex items-center gap-1 shrink-0">
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="ghost"
-                              className="h-6 px-1.5"
-                              onClick={() => copyToClipboard(selectedListing.venmoHandle!, "Venmo")}
-                            >
-                              <Copy className="w-3 h-3" />
-                            </Button>
-                            <a
-                              href={buildVenmoUrl(selectedListing.venmoHandle)}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-primary hover:underline"
-                            >
-                              <ExternalLink className="w-3 h-3" />
-                            </a>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                    {selectedListing.acceptsCashApp && (
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="flex items-center gap-1.5 truncate">
-                          <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                          <span className="truncate">
-                            Cash App: <strong>{selectedListing.cashAppTag}</strong>
-                          </span>
-                        </span>
-                        {selectedListing.cashAppTag && (
-                          <div className="flex items-center gap-1 shrink-0">
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="ghost"
-                              className="h-6 px-1.5"
-                              onClick={() => copyToClipboard(selectedListing.cashAppTag!, "Cash App")}
-                            >
-                              <Copy className="w-3 h-3" />
-                            </Button>
-                            <a
-                              href={buildCashAppUrl(selectedListing.cashAppTag)}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-primary hover:underline"
-                            >
-                              <ExternalLink className="w-3 h-3" />
-                            </a>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                    {selectedListing.acceptsPaypal && (
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="flex items-center gap-1.5 truncate">
-                          <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                          <span className="truncate">
-                            PayPal: <strong>{selectedListing.paypalHandle}</strong>
-                          </span>
-                        </span>
-                        {selectedListing.paypalHandle && (
-                          <div className="flex items-center gap-1 shrink-0">
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="ghost"
-                              className="h-6 px-1.5"
-                              onClick={() => copyToClipboard(selectedListing.paypalHandle!, "PayPal")}
-                            >
-                              <Copy className="w-3 h-3" />
-                            </Button>
-                            {buildPaypalUrl(selectedListing.paypalHandle) && (
-                              <a
-                                href={buildPaypalUrl(selectedListing.paypalHandle)!}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="text-primary hover:underline"
-                              >
-                                <ExternalLink className="w-3 h-3" />
-                              </a>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                    {selectedListing.acceptsZelle && (
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="flex items-center gap-1.5 truncate">
-                          <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                          <span className="truncate">
-                            Zelle: <strong>{selectedListing.zelleInfo}</strong>
-                          </span>
-                        </span>
-                        {selectedListing.zelleInfo && (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            className="h-6 px-1.5 shrink-0"
-                            onClick={() => copyToClipboard(selectedListing.zelleInfo!, "Zelle")}
-                          >
-                            <Copy className="w-3 h-3" />
-                          </Button>
-                        )}
-                      </div>
-                    )}
-                    {selectedListing.acceptsInPerson && (
-                      <div className="flex items-center gap-1.5">
-                        <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                        <span>Cash / in-person</span>
-                      </div>
-                    )}
+                  <div className="flex flex-wrap gap-1">
+                    {acceptedPaymentMethods(selectedListing).map((method) => (
+                      <Badge key={method} variant="outline" className="text-xs font-normal">{method}</Badge>
+                    ))}
                   </div>
                 </div>
               </div>
@@ -2065,22 +1907,22 @@ export default function MarketplacePage() {
                           <SelectContent>
                             {selectedListing.acceptsVenmo && (
                               <SelectItem value="venmo">
-                                Venmo ({selectedListing.venmoHandle})
+                                Venmo
                               </SelectItem>
                             )}
                             {selectedListing.acceptsCashApp && (
                               <SelectItem value="cash_app">
-                                Cash App ({selectedListing.cashAppTag})
+                                Cash App
                               </SelectItem>
                             )}
                             {selectedListing.acceptsPaypal && (
                               <SelectItem value="paypal">
-                                PayPal ({selectedListing.paypalHandle})
+                                PayPal
                               </SelectItem>
                             )}
                             {selectedListing.acceptsZelle && (
                               <SelectItem value="zelle">
-                                Zelle ({selectedListing.zelleInfo})
+                                Zelle
                               </SelectItem>
                             )}
                             {selectedListing.acceptsInPerson && (
@@ -2088,6 +1930,11 @@ export default function MarketplacePage() {
                             )}
                           </SelectContent>
                         </Select>
+                        {reqPaymentMethod !== "in_person" && (
+                          <p className="text-xs text-muted-foreground" data-testid="text-req-payment-note">
+                            The seller will send payment details privately.
+                          </p>
+                        )}
                       </div>
 
                       <div className="grid sm:grid-cols-2 gap-3">
@@ -2520,6 +2367,9 @@ export default function MarketplacePage() {
             {/* Expanded P2P Payment Methods */}
             <div className="p-3.5 rounded-md border bg-muted/20 space-y-3">
               <Label className="text-sm font-semibold">Payment methods *</Label>
+              <p className="text-xs text-muted-foreground">
+                Select the payment methods you accept. You can send payment details to buyers privately.
+              </p>
 
               <div className="space-y-2">
                 <div className="flex items-center space-x-2">
@@ -2535,15 +2385,6 @@ export default function MarketplacePage() {
                     Venmo
                   </Label>
                 </div>
-                {formState.acceptsVenmo && (
-                  <Input
-                    value={formState.venmoHandle}
-                    onChange={(e) => setFormState((p) => ({ ...p, venmoHandle: e.target.value }))}
-                    placeholder="Username"
-                    className="ml-6 max-w-xs"
-                    data-testid="input-venmo-handle"
-                  />
-                )}
               </div>
 
               <div className="space-y-2">
@@ -2560,15 +2401,6 @@ export default function MarketplacePage() {
                     Cash App
                   </Label>
                 </div>
-                {formState.acceptsCashApp && (
-                  <Input
-                    value={formState.cashAppTag}
-                    onChange={(e) => setFormState((p) => ({ ...p, cashAppTag: e.target.value }))}
-                    placeholder="Cashtag"
-                    className="ml-6 max-w-xs"
-                    data-testid="input-cashapp-tag"
-                  />
-                )}
               </div>
 
               <div className="space-y-2">
@@ -2585,15 +2417,6 @@ export default function MarketplacePage() {
                     PayPal
                   </Label>
                 </div>
-                {formState.acceptsPaypal && (
-                  <Input
-                    value={formState.paypalHandle}
-                    onChange={(e) => setFormState((p) => ({ ...p, paypalHandle: e.target.value }))}
-                    placeholder="PayPal link or email"
-                    className="ml-6 max-w-xs"
-                    data-testid="input-paypal-handle"
-                  />
-                )}
               </div>
 
               <div className="space-y-2">
@@ -2610,15 +2433,6 @@ export default function MarketplacePage() {
                     Zelle
                   </Label>
                 </div>
-                {formState.acceptsZelle && (
-                  <Input
-                    value={formState.zelleInfo}
-                    onChange={(e) => setFormState((p) => ({ ...p, zelleInfo: e.target.value }))}
-                    placeholder="Email or phone number"
-                    className="ml-6 max-w-xs"
-                    data-testid="input-zelle-info"
-                  />
-                )}
               </div>
 
               <div className="flex items-center space-x-2">

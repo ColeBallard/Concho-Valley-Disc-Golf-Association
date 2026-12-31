@@ -9,8 +9,8 @@ import {
   membershipApplications, shirtInventory, pdgaPlayerEvents, passwordResetTokens,
   marketplaceListings, marketplaceRequests, marketplaceRequestMessages,
   type User, type InsertUser, type InsertMembershipApplication, type ShirtInventoryItem, type PdgaPlayerEvent,
-  type MarketplaceListing, type MarketplaceListingWithSeller, type MarketplaceRequestWithListing, type MarketplaceRequestMessageWithSender,
-  CLUB_SHIRT_INVENTORY_SOURCE
+  type MarketplaceListing, type MarketplacePaymentDetails, type MarketplaceListingWithSeller, type MarketplaceRequestWithListing, type MarketplaceRequestMessageWithSender,
+  CLUB_SHIRT_INVENTORY_SOURCE, withoutPaymentDetails
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, and, gte, lt, ilike, or, sql } from "drizzle-orm";
@@ -1268,7 +1268,7 @@ export const storage = {
     const countMap = new Map(pendingCounts.map((c) => [c.listingId, c.count]));
 
     return this.attachMarketplaceVariantOptions(rows.map((row) => ({
-      ...row.listing,
+      ...withoutPaymentDetails(row.listing),
       sellerName: row.sellerDisplayName || row.sellerUsername,
       sellerUsername: row.sellerUsername,
       sellerProfilePicture: row.sellerProfilePicture || null,
@@ -1309,7 +1309,7 @@ export const storage = {
       .where(and(eq(marketplaceRequests.listingId, id), eq(marketplaceRequests.status, "pending")));
 
     const [listing] = await this.attachMarketplaceVariantOptions([{
-      ...row.listing,
+      ...withoutPaymentDetails(row.listing),
       sellerName: row.sellerDisplayName || row.sellerUsername,
       sellerUsername: row.sellerUsername,
       sellerProfilePicture: row.sellerProfilePicture || null,
@@ -1343,7 +1343,7 @@ export const storage = {
     const countMap = new Map(pendingCounts.map((c) => [c.listingId, c.count]));
 
     return this.attachMarketplaceVariantOptions(rows.map((row) => ({
-      ...row.listing,
+      ...withoutPaymentDetails(row.listing),
       sellerName: row.sellerDisplayName || row.sellerUsername,
       sellerUsername: row.sellerUsername,
       sellerProfilePicture: row.sellerProfilePicture || null,
@@ -1372,28 +1372,41 @@ export const storage = {
     acceptsOffers: boolean;
     acceptsInPerson: boolean;
     acceptsVenmo: boolean;
-    venmoHandle?: string | null;
     acceptsCashApp: boolean;
-    cashAppTag?: string | null;
     acceptsPaypal: boolean;
-    paypalHandle?: string | null;
     acceptsZelle: boolean;
-    zelleInfo?: string | null;
-  }): Promise<MarketplaceListing> {
-    const [created] = await db.insert(marketplaceListings).values(data).returning();
-    return created;
+    venmoHandle?: null;
+    cashAppTag?: null;
+    paypalHandle?: null;
+    zelleInfo?: null;
+  }): Promise<Omit<MarketplaceListing, MarketplacePaymentDetails>> {
+    const [created] = await db.insert(marketplaceListings).values({
+      ...data,
+      venmoHandle: null,
+      cashAppTag: null,
+      paypalHandle: null,
+      zelleInfo: null,
+    }).returning();
+    return withoutPaymentDetails(created);
   },
 
   async updateMarketplaceListing(
     id: number,
     data: Partial<Omit<MarketplaceListing, "id" | "sellerId" | "createdAt">>
-  ): Promise<MarketplaceListing | null> {
+  ): Promise<Omit<MarketplaceListing, MarketplacePaymentDetails> | null> {
     const [updated] = await db
       .update(marketplaceListings)
-      .set({ ...data, updatedAt: new Date() })
+      .set({
+        ...data,
+        venmoHandle: null,
+        cashAppTag: null,
+        paypalHandle: null,
+        zelleInfo: null,
+        updatedAt: new Date(),
+      })
       .where(eq(marketplaceListings.id, id))
       .returning();
-    return updated || null;
+    return updated ? withoutPaymentDetails(updated) : null;
   },
 
   async deleteMarketplaceListing(id: number): Promise<void> {
@@ -1453,13 +1466,9 @@ export const storage = {
         sellerId: marketplaceListings.sellerId,
         acceptsInPerson: marketplaceListings.acceptsInPerson,
         acceptsVenmo: marketplaceListings.acceptsVenmo,
-        venmoHandle: marketplaceListings.venmoHandle,
         acceptsCashApp: marketplaceListings.acceptsCashApp,
-        cashAppTag: marketplaceListings.cashAppTag,
         acceptsPaypal: marketplaceListings.acceptsPaypal,
-        paypalHandle: marketplaceListings.paypalHandle,
         acceptsZelle: marketplaceListings.acceptsZelle,
-        zelleInfo: marketplaceListings.zelleInfo,
         sellerDisplayName: users.displayName,
         sellerUsername: users.username,
       })
@@ -1493,13 +1502,9 @@ export const storage = {
       sellerId: row.sellerId,
       acceptsInPerson: row.acceptsInPerson,
       acceptsVenmo: row.acceptsVenmo,
-      venmoHandle: row.venmoHandle,
       acceptsCashApp: row.acceptsCashApp,
-      cashAppTag: row.cashAppTag,
       acceptsPaypal: row.acceptsPaypal,
-      paypalHandle: row.paypalHandle,
       acceptsZelle: row.acceptsZelle,
-      zelleInfo: row.zelleInfo,
       messageCount: msgCountMap.get(row.request.id) ?? 0,
     }));
   },
@@ -1520,13 +1525,9 @@ export const storage = {
         sellerId: marketplaceListings.sellerId,
         acceptsInPerson: marketplaceListings.acceptsInPerson,
         acceptsVenmo: marketplaceListings.acceptsVenmo,
-        venmoHandle: marketplaceListings.venmoHandle,
         acceptsCashApp: marketplaceListings.acceptsCashApp,
-        cashAppTag: marketplaceListings.cashAppTag,
         acceptsPaypal: marketplaceListings.acceptsPaypal,
-        paypalHandle: marketplaceListings.paypalHandle,
         acceptsZelle: marketplaceListings.acceptsZelle,
-        zelleInfo: marketplaceListings.zelleInfo,
         sellerDisplayName: users.displayName,
         sellerUsername: users.username,
       })
@@ -1560,13 +1561,9 @@ export const storage = {
       sellerId: row.sellerId,
       acceptsInPerson: row.acceptsInPerson,
       acceptsVenmo: row.acceptsVenmo,
-      venmoHandle: row.venmoHandle,
       acceptsCashApp: row.acceptsCashApp,
-      cashAppTag: row.cashAppTag,
       acceptsPaypal: row.acceptsPaypal,
-      paypalHandle: row.paypalHandle,
       acceptsZelle: row.acceptsZelle,
-      zelleInfo: row.zelleInfo,
       messageCount: msgCountMap.get(row.request.id) ?? 0,
     }));
   },
