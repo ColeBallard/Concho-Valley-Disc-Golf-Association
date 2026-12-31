@@ -265,7 +265,7 @@ export async function registerRoutes(
   app.post("/api/auth/register", async (req, res, next) => {
     try {
       const parsed = registerUserSchema.safeParse(req.body);
-      if (!parsed.success) return res.status(400).json({ message: parsed.error.errors[0]?.message || "Invalid input" });
+      if (!parsed.success) return res.status(400).json({ message: parsed.error.issues[0]?.message || "Invalid input" });
       const { username, password, email } = parsed.data;
 
       const existing = await storage.getUserByUsername(username);
@@ -387,7 +387,7 @@ export async function registerRoutes(
     try {
       const user = req.user as any;
       const parsed = updateProfileSchema.safeParse(req.body);
-      if (!parsed.success) return res.status(400).json({ message: parsed.error.errors[0]?.message || "Invalid input" });
+      if (!parsed.success) return res.status(400).json({ message: parsed.error.issues[0]?.message || "Invalid input" });
       const { displayName, email, isPrivate, emailNotifications, emailWeeklyUpdates, emailNewAnnouncements, emailNewForumThreads, udiscUsername, pdgaNumber, profilePicture } = parsed.data;
       const updateData: Record<string, any> = {
         displayName: displayName || null,
@@ -908,7 +908,7 @@ export async function registerRoutes(
     try {
       const user = req.user as any;
       const parsed = insertAnnouncementSchema.safeParse(req.body);
-      if (!parsed.success) return res.status(400).json({ message: parsed.error.errors[0]?.message || "Invalid input" });
+      if (!parsed.success) return res.status(400).json({ message: parsed.error.issues[0]?.message || "Invalid input" });
       const { title, content, imageUrl, imageCaption, type } = parsed.data;
       const a = await storage.createAnnouncement({ title, content, imageUrl, imageCaption, type: type || "custom", authorId: user.id });
       res.json(a);
@@ -1820,7 +1820,7 @@ export async function registerRoutes(
       const user = req.user as any;
       const parsed = insertMarketplaceListingSchema.safeParse(req.body);
       if (!parsed.success) {
-        return res.status(400).json({ message: parsed.error.errors[0]?.message || "Invalid listing data" });
+        return res.status(400).json({ message: parsed.error.issues[0]?.message || "Invalid listing data" });
       }
       const data = parsed.data;
       const apparel = resolveListingApparelFields({
@@ -1888,7 +1888,7 @@ export async function registerRoutes(
 
       const parsed = updateMarketplaceListingSchema.safeParse(req.body);
       if (!parsed.success) {
-        return res.status(400).json({ message: parsed.error.errors[0]?.message || "Invalid update data" });
+        return res.status(400).json({ message: parsed.error.issues[0]?.message || "Invalid update data" });
       }
       const data = parsed.data;
 
@@ -2022,7 +2022,7 @@ export async function registerRoutes(
 
       const parsed = insertMarketplaceRequestSchema.safeParse(req.body);
       if (!parsed.success) {
-        return res.status(400).json({ message: parsed.error.errors[0]?.message || "Invalid request data" });
+        return res.status(400).json({ message: parsed.error.issues[0]?.message || "Invalid request data" });
       }
       const data = parsed.data;
 
@@ -2165,7 +2165,7 @@ export async function registerRoutes(
 
       const parsed = marketplaceRequestActionSchema.safeParse(req.body);
       if (!parsed.success) {
-        return res.status(400).json({ message: parsed.error.errors[0]?.message || "Invalid action" });
+        return res.status(400).json({ message: parsed.error.issues[0]?.message || "Invalid action" });
       }
 
       const { action, counterAmountCents, note } = parsed.data;
@@ -2384,7 +2384,7 @@ export async function registerRoutes(
 
       const parsed = insertMarketplaceRequestMessageSchema.safeParse(req.body);
       if (!parsed.success) {
-        return res.status(400).json({ message: parsed.error.errors[0]?.message || "Invalid message" });
+        return res.status(400).json({ message: parsed.error.issues[0]?.message || "Invalid message" });
       }
 
       const created = await storage.createMarketplaceRequestMessage({
